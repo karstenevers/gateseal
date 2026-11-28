@@ -42,7 +42,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
         with:
           version: "0.13.6"
           python-version: "3.14.10"
@@ -58,7 +58,7 @@ jobs:
           MISE_OFFLINE=1 mise --version
           uv run python --version
       - name: Keep the archives that mise downloads for the tests
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .pytest_cache/d/mise-downloads
           key: mise-downloads-${{ runner.os }}-${{ hashFiles('src/gateseal/data/reference/policy.lock', 'tests/test_gitleaks_policy.py') }}
@@ -78,7 +78,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
         with:
           version: "0.13.6"
           python-version: "3.14.10"
@@ -88,7 +88,7 @@ jobs:
       - name: Install the tested mise floor
         uses: ./.github/actions/install-mise
       - name: Keep the archives that mise downloads for the tests
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .pytest_cache/d/mise-downloads
           key: mise-downloads-${{ runner.os }}-${{ hashFiles('src/gateseal/data/reference/policy.lock', 'tests/test_gitleaks_policy.py') }}
