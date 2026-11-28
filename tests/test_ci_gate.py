@@ -1,7 +1,8 @@
 import json
 
 import pytest
-from conftest import on_machine, preserved
+from conftest import BUNDLED_TOOLS, on_machine, preserved
+from gateseal.tools.npm_package import NpmTool
 from installation import clone, process, success
 
 pytestmark = pytest.mark.integration
@@ -111,6 +112,33 @@ def test_every_file_passes_in_the_ci_stage(installed, adopted):
     assert {entry["hook"] for entry in entries} >= {"betterleaks", "check-yaml"}
     assert {entry["stage"] for entry in entries} == {"ci"}
     assert not [d for d in result["diagnostics"] if d["category"] == "history"]
+
+
+def test_npm_lockfiles_pass_the_commit_and_the_history_scan(installed, adopted):
+    """StrykerJS's tree pins "@inquirer/password": "^5.3.1", not a password."""
+    start = head(adopted)
+    trees = {
+        f"{tool.definition.name}/package-lock.json": tool.tree.lockfile
+        for tool in BUNDLED_TOOLS.values()
+        if isinstance(tool, NpmTool)
+    }
+    for name, tree in trees.items():
+        (adopted / name).parent.mkdir()
+        (adopted / name).write_bytes(tree)
+    leaked = '{"packages": {"": {"resolved": "https://registry.example/?key=%s"}}}\n'
+    (adopted / "package-lock.json").write_text(leaked % SECRET)
+    success(["git", "add", *trees, "package-lock.json"], adopted)
+    stopped = process(["git", "commit", "-m", "Lockfiles"], adopted)
+    output = stopped.stdout + stopped.stderr
+    assert stopped.returncode == 1, output
+    assert "\npackage-lock.json:1:63: aws-access-token" in output, output
+    assert not [name for name in trees if name in output], output
+    success(["git", "rm", "--cached", "-q", "package-lock.json"], adopted)
+    committed = process(["git", "commit", "-m", "Lockfiles"], adopted)
+    assert committed.returncode == 0, committed.stdout + committed.stderr
+    gated = installed.cli(adopted, "gate", "--before", start, "--after", head(adopted))
+    assert gated["code"] == "checks_passed"
+    assert [d for d in gated["diagnostics"] if d["category"] == "history"]
 
 
 def test_a_range_checks_only_the_files_it_changes(installed, adopted):
