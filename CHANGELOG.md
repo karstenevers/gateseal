@@ -7,6 +7,18 @@ change the manifest, policy or lock format, and its entry says how to move.
 
 ## [Unreleased]
 
+### Fixed
+
+- The bundled `secrets` capability no longer reports a dependency's version
+  in a lockfile as a password, such as `"@inquirer/password": "^5.3.1"` in the
+  npm tree of StrykerJS. The finding stopped the commit that adopted
+  `typescript-mutation`, a commit of a repository's own `package-lock.json`,
+  and the CI gate's history scan. The bundled `rules/betterleaks.toml` now
+  drops a finding whose secret is a version, and still scans every file. A
+  team policy that copied the bundled rule file adds this pattern to the list
+  in its top-level `filter`:
+  `` `^[\^~]?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$` ``.
+
 ## [0.3.0] - 2026-11-28
 
 ### Added

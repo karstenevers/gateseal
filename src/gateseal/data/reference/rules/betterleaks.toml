@@ -10,10 +10,12 @@ filter.matchesAny(get(attributes, "path", ""), [
 
 # Betterleaks drops a finding whose secret looks like a placeholder. This
 # filter replaces its built-in one, which also drops a secret that starts with
-# true, holds false or ends with null.
+# true, holds false or ends with null. It also drops a version, such as
+# "@inquirer/password": "^5.3.1" in an npm lockfile.
 filter = '''
 (matchesAny(finding["secret"], [
   `(?i)^(?:true|false|null)$`,
+  `^[\^~]?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$`,
   `^(?i:a+|b+|c+|d+|e+|f+|g+|h+|i+|j+|k+|l+|m+|n+|o+|p+|q+|r+|s+|t+|u+|v+|w+|x+|y+|z+|\*+|\.+)$`,
   `^\$(?:\d+|{\d+})$`,
   `^\$(?:[A-Z_]+|[a-z_]+)$`,
