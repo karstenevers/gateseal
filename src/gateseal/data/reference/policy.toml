@@ -1,6 +1,6 @@
 schema = 5
 release = "2026.11-team-tools"
-minimum_compiler = "0.2.0"
+minimum_compiler = "0.3.0"
 
 # The Node that every npm tool of this policy runs on, such as ESLint.
 node = "24.22.3"
