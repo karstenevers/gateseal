@@ -7,6 +7,8 @@ change the manifest, policy or lock format, and its entry says how to move.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-11-28
+
 ### Added
 
 - The built-in `eslint-typed` tool, which runs ESLint with the rules that
@@ -498,6 +500,7 @@ The first release.
 - One sealed store per machine that every repository shares for its Python
   interpreters and pre-commit hook environments.
 
-[Unreleased]: https://github.com/karstenevers/gateseal/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/karstenevers/gateseal/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/karstenevers/gateseal/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/karstenevers/gateseal/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/karstenevers/gateseal/releases/tag/v0.1.0

@@ -13,7 +13,7 @@
 </p>
 
 
-gateseal sets up the same checks for every repository, on developer machines and in CI, as easily as adding a dependency. You name the checks, and a lock file pins every tool version.
+gateseal sets up the checks each repository needs as easily as adding a dependency. Developer machines and CI always run the same ones. You pick them by name, and a lock file pins every tool version.
 
 - **Platform teams** review a policy release once.
 - **Repositories** adopt it. Each commit and CI run checks that nothing drifted from it.
