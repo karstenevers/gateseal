@@ -131,7 +131,7 @@ The installs are in `gateseal/npm` in your cache folder. To free the space, dele
 
 A `node-project` tool is an `npm-package` tool that also reads the packages of the repository's own Node project. A type checker such as `tsc` needs them to resolve imports. The built-in `tsc`, `eslint-typed`, `knip`, `vitest`, `jest` and `stryker` are of this kind. The policy's version of the tool runs, not a version that the project's lockfile pins. Jest is the exception: its launcher starts the Jest that the project installs.
 
-gateseal's own hook `gateseal-node-packages` runs before the tool's hooks, in each stage that runs such a tool. It installs what the project's lockfile pins into `node_modules`. When the install fails, pre-commit runs no later hook of that stage. It runs no install script. An npm or pnpm setting can make the install fail, but none can make it pass with other packages than the lockfile pins.
+gateseal's own hook `gateseal-node-packages` runs before the tool's hooks, in each stage that runs such a tool. It installs what the project's lockfile pins into `node_modules`, then runs the Manifest's [`generate`](policy-contract.md#node) command, if one is set. When the install or the generate step fails, pre-commit runs no later hook of that stage. It runs no install script. An npm or pnpm setting can make the install fail, but none can make it pass with other packages than the lockfile pins.
 
 The repository needs `package.json` and exactly one of `package-lock.json` and `pnpm-lock.yaml` at its root. Otherwise `gateseal configure` and `gateseal check` stop:
 

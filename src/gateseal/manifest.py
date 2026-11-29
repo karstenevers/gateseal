@@ -20,6 +20,7 @@ from gateseal.policy import (
 )
 from gateseal.policy_tools import CAPABILITY, SKIP
 from gateseal.repository_hooks import RepositoryHook, parse_hooks, require_own_ids
+from gateseal.tools import node_project
 from gateseal.tools.model import Hook, Origin, Stage, Starts, Tool, require_local_hooks
 from gateseal.tools.reports import Read, reads
 from gateseal.validation import (
@@ -41,6 +42,8 @@ COMMIT = re.compile(r"[0-9a-f]{40}")
 SCP = re.compile(
     r"([A-Za-z0-9_][A-Za-z0-9._-]*@)?([A-Za-z0-9][A-Za-z0-9.-]*):(?!//)(.+)"
 )
+PROGRAM = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*")
+"""The name of a package executable, as package.json's bin field gives it."""
 REASON_LIMIT = 500
 DEFAULT_BRANCH = "main"
 """The default_branch that configure --ci writes into a new [ci] table."""
@@ -131,7 +134,11 @@ class ExceptionRequest:
 
 @dataclass(frozen=True)
 class Manifest:
-    """A parsed gateseal.toml. hooks are its Repository Hooks, in file order."""
+    """A parsed gateseal.toml. hooks are its Repository Hooks, in file order.
+
+    generate is [node]'s command, a program and its arguments, or empty
+    without one.
+    """
 
     capabilities: tuple[str, ...]
     source: Source
@@ -139,6 +146,7 @@ class Manifest:
     exceptions: tuple[ExceptionRequest, ...]
     ci: CI | None
     hooks: tuple[RepositoryHook, ...]
+    generate: tuple[str, ...]
 
 
 def capabilities(names: list[object]) -> tuple[str, ...]:
@@ -212,12 +220,32 @@ def _exception(component: str, value: object) -> ExceptionRequest:
     )
 
 
+def _parse_node(value: object) -> tuple[str, ...]:
+    """Return [node]'s generate command, whose program a bare name chooses.
+
+    The install hook looks the name up among the project's packages, so a
+    path would name a program that the lockfile does not pin.
+    """
+    table = fields(value, {"generate"}, "node")
+    command = tuple(
+        string(item, "node.generate")
+        for item in sequence(table["generate"], "node.generate")
+    )
+    if not command or not PROGRAM.fullmatch(command[0]):
+        raise GatesealError(
+            "invalid_field",
+            "node.generate must start with the name of a program from the "
+            "project's packages, such as prisma, not a path.",
+        )
+    return command
+
+
 def parse_manifest(data: bytes) -> Manifest:
     document = parse_toml(data)
     doc = fields(
         document,
         {"schema", "capabilities", "policy"}
-        | ({"choices", "exceptions", "ci", "hooks"} & set(document)),
+        | ({"choices", "exceptions", "ci", "hooks", "node"} & set(document)),
         "manifest",
     )
     schema(doc["schema"])
@@ -235,6 +263,7 @@ def parse_manifest(data: bytes) -> Manifest:
         ),
         parse_ci(doc["ci"]) if "ci" in doc else None,
         parse_hooks(doc.get("hooks", {})),
+        _parse_node(doc["node"]) if "node" in doc else (),
     )
 
 
@@ -309,8 +338,9 @@ class Selection:
 
     tools holds every tool the capabilities use, in capability order, each at
     its selected version with exceptions applied and running only the hooks
-    that the choices keep. ci and repository_hooks are the Manifest's. reads
-    holds each report that a selected hook reads, with the hook that writes it.
+    that the choices keep. ci, repository_hooks and generate are the
+    Manifest's. reads holds each report that a selected hook reads, with the
+    hook that writes it.
     """
 
     choices: Mapping[str, Mapping[str, ChoiceValue]]
@@ -319,6 +349,7 @@ class Selection:
     ci: CI | None
     repository_hooks: tuple[RepositoryHook, ...]
     reads: tuple[Read, ...]
+    generate: tuple[str, ...]
 
     @property
     def hooks(self) -> tuple[Hook, ...]:
@@ -351,7 +382,8 @@ def resolve(manifest: Manifest, policy: Policy) -> Selection:
     declares, the policy's default included. No Repository Hook may take the
     ID or name of a hook of the policy, selected or not, so selecting another
     capability never clashes. A selected hook must write each report that a
-    later one reads.
+    later one reads. A generate command needs a tool that reads the Node
+    project, because only such a tool's checks read what it generates.
     """
     _require_offered(manifest, policy)
     require_own_ids(
@@ -383,6 +415,15 @@ def resolve(manifest: Manifest, policy: Policy) -> Selection:
         PRE_COMMIT,
     )
     _require_accepted(tools, choices)
+    if manifest.generate and not node_project.reads_project(tools):
+        raise GatesealError(
+            "unused_generate",
+            "node.generate makes files for the checks that read the Node project, "
+            "but no selected capability runs one.",
+            next_step="Select a capability with such a check, such as "
+            f"typescript-types, or remove [node] from {MANIFEST}. Then run gateseal "
+            "configure.",
+        )
     return Selection(
         choices,
         dict(sorted(exceptions.items())),
@@ -390,6 +431,7 @@ def resolve(manifest: Manifest, policy: Policy) -> Selection:
         manifest.ci,
         manifest.hooks,
         _reads(tools),
+        manifest.generate,
     )
 
 

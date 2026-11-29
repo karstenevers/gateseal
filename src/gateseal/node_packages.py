@@ -19,15 +19,28 @@ which gateseal installs once into its own folder, outside the project. So npm
 does not read the project's package.json there, whose devEngines field can
 name another package manager and then stops npm. pre-commit builds the hook
 from gateseal's repository at the commit the Lock pins.
+
+The hook's arguments are the Manifest's generate command. After the install,
+the hook runs it, so the later hooks read the files that it generates. Its
+program is an executable of a package that the install just put in place:
+npm and pnpm both put the project's packages at the top of node_modules, and
+each package's bin field names its executables. The hook starts that script
+on the pinned Node, as npm run does, and not the shim in node_modules/.bin,
+which is a shell script on pnpm and on Windows.
 """
 
+import json
 import os
+import posixpath
+import re
 import sys
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
+from typing import Any, cast
 
 from gateseal import npm_tool
 from gateseal.diagnostics import GatesealError
+from gateseal.managed_files import MANIFEST
 from gateseal.tools.package_managers import PackageManager, package_manager
 
 NEEDS = "A selected check runs in the repository's Node project, but"
@@ -108,9 +121,111 @@ def _run(
         )
 
 
+def generate(root: Path, command: Sequence[str]) -> None:
+    """Run command's program from the packages in root's node_modules.
+
+    Its output passes through, as the install's does.
+    """
+    name, *args = command
+    script = _executable(root / "node_modules", name)
+    if script is None:
+        raise GatesealError(
+            "tool_failed",
+            f"No package that the lockfile pins provides the program {name}.",
+            next_step=f"Add the package that provides {name} to package.json, "
+            "install it and commit the lockfile, or correct node.generate in "
+            f"{MANIFEST} and run gateseal configure. Then push again.",
+        )
+    node = npm_tool.pinned_node(*npm_tool.locked_node())
+    started, env = npm_tool.on_node(node, str(script), args, install=str(root))
+    status = npm_tool.start(started, env, cwd=str(root))
+    if status:
+        raise GatesealError(
+            "tool_failed",
+            f"The generate step {' '.join(command)} failed with exit code {status}.",
+            next_step=f"Read the output of {name} above and fix the cause. Then "
+            "push again.",
+        )
+
+
+def _executable(modules: Path, name: str) -> Path | None:
+    """Return the script of the executable name of a package in modules.
+
+    The first package by folder name wins, so the choice does not depend on
+    the order in which the file system lists the folders.
+    """
+    manifests = [*modules.glob("*/package.json"), *modules.glob("@*/*/package.json")]
+    for manifest in sorted(manifests):
+        package = json.loads(manifest.read_bytes())
+        script = executables(package, manifest.parent).get(name)
+        if script is not None:
+            return manifest.parent / script
+    return None
+
+
+def executables(package: dict[str, Any], folder: Path) -> dict[str, str]:
+    """Return the executables of the package in folder as npm links them.
+
+    This follows npm's package.json rules, the whole set. As in
+    npm-normalize-package-bin, each name is a file name and each script a
+    path inside the package.
+    """
+    found: dict[str, str] = {}
+    for key, script in _declared(package, folder).items():
+        base = _inside(posixpath.basename(re.sub(r"[\\:]", "/", str(key)).rstrip("/")))
+        if isinstance(script, str):
+            target = _inside(script)
+            if base and target:
+                found[base] = target
+    return found
+
+
+def _declared(package: dict[str, Any], folder: Path) -> dict[object, object]:
+    """Return the executables that package declares, by name, before npm's checks.
+
+    One path names the executable after the package, a list names each
+    after its file, and without a bin field the files in directories.bin
+    are the list.
+    """
+    declared = package.get("bin")
+    if not declared:
+        return _bin_folder(package, folder)
+    if isinstance(declared, str):
+        return {str(package.get("name", "")): declared}
+    if isinstance(declared, list):
+        return {str(path): path for path in cast(list[object], declared)}
+    return cast(dict[object, object], declared) if isinstance(declared, dict) else {}
+
+
+def _bin_folder(package: dict[str, Any], folder: Path) -> dict[object, object]:
+    """Return each file in package's directories.bin, without a hidden one, as
+    npm's glob finds them, by its path."""
+    directories = package.get("directories")
+    if not isinstance(directories, dict):
+        return {}
+    scripts = cast(dict[str, object], directories).get("bin")
+    if not isinstance(scripts, str):
+        return {}
+    bins = folder / _inside(scripts)
+    paths = [
+        file.relative_to(folder).as_posix()
+        for file in sorted(bins.rglob("*"))
+        if file.is_file()
+        and not any(part.startswith(".") for part in file.relative_to(bins).parts)
+    ]
+    return {path: path for path in paths}
+
+
+def _inside(path: str) -> str:
+    """Return path as a relative path that cannot leave its folder, as npm does."""
+    return posixpath.normpath("/" + path.replace("\\", "/")).lstrip("/")
+
+
 def main() -> int:
     try:
         install(Path.cwd())
+        if sys.argv[1:]:
+            generate(Path.cwd(), sys.argv[1:])
     except GatesealError as exc:
         print(f"gateseal: {exc}\nNext: {exc.next_step}", file=sys.stderr)
         return 1

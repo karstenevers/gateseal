@@ -77,7 +77,9 @@ The hook also needs a uv cache whose path holds no space. Run `uv cache dir`. If
 
 The hook `gateseal-node-packages` installs the packages that the lockfile pins, before checks such as `tsc`. If the lockfile does not match `package.json`, run `npm install` or `pnpm install`. Commit the lockfile. Then push again. If the project lacks `package.json` or a lockfile, the hook names the file to add.
 
-If `tsc` reports missing types after the install, check whether an install script or a code generator makes them. No install script runs. Commit the generated files. If it reports `error TS5101` or `error TS5102`, `tsconfig.json` sets an option that TypeScript 7 removed, such as `baseUrl`. Replace the option. With TypeScript 6, `"ignoreDeprecations": "6.0"` in `compilerOptions` also allows it.
+If `tsc` reports missing types after the install, such as `error TS2307: Cannot find module`, check whether an install script or a code generator makes them. No install script runs. Set the generator in the Manifest, as [Manifest and Lock](policy-contract.md#node) shows. If it reports `error TS5101` or `error TS5102`, `tsconfig.json` sets an option that TypeScript 7 removed, such as `baseUrl`. Replace the option. With TypeScript 6, `"ignoreDeprecations": "6.0"` in `compilerOptions` also allows it.
+
+If the generate step stops a push, the message names the command. If no package that the lockfile pins provides the program, add that package to `package.json`, install it, and commit the lockfile. Or correct `generate` and run `gateseal configure`. If the program fails, read its output above the message.
 
 ## A setting of npm or pnpm stops a push
 

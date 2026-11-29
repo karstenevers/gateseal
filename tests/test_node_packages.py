@@ -85,15 +85,15 @@ pnpm, npm ci and its check, does nothing."""
 LOCK = {"native_artifacts": {"node": {"version": "24.22.3", "platforms": {}}}}
 
 
-def on_node(monkeypatch, root, node, mise="echo '{node}'", lock=LOCK):
-    """Run the hook in root, with node as the install that mise names."""
+def on_node(monkeypatch, root, node, mise="echo '{node}'", lock=LOCK, args=()):
+    """Run the hook with args in root, with node as the install that mise names."""
     (root / "gateseal.lock").write_text(json.dumps(lock))
     executable(node / "bin/node", NODE.format(python=sys.executable))
     executable(node / "mise/mise", f"#!/bin/sh\n{mise.format(node=node)}\n")
     monkeypatch.setenv("PATH", f"{node / 'mise'}{os.pathsep}{os.environ['PATH']}")
     monkeypatch.setenv("XDG_CACHE_HOME", str(node / "cache"))
     monkeypatch.chdir(root)
-    monkeypatch.setattr(sys, "argv", ["gateseal-node-packages"])
+    monkeypatch.setattr(sys, "argv", ["gateseal-node-packages", *args])
     return node_packages.main()
 
 

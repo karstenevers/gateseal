@@ -7,6 +7,17 @@ change the manifest, policy or lock format, and its entry says how to move.
 
 ## [Unreleased]
 
+### Added
+
+- A Node project can generate code before its checks, such as a Prisma
+  client or GraphQL types, without a commit of the generated files. Set
+  `generate = ["prisma", "generate"]` in a `[node]` table of the Manifest.
+  The hook that installs the packages then runs the program from a package
+  that the lockfile pins, on the pinned Node, before `tsc`, type-aware ESLint
+  rules, knip and the test tools. It runs at a push, in the CI gate, and at a
+  commit only when such a check runs there. A failed step stops the push, and
+  its message names the command.
+
 ### Changed
 
 - Each npm lockfile of a policy moves out of `policy.lock` into a file of its

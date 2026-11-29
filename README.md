@@ -75,6 +75,13 @@ You turn on checks in groups, by capability name. A capability you do not select
 
 Some checks run at each commit and others at each push. Tests run only when a push changes a source file. The CI gate runs the same checks under the same conditions. A team policy sets the CRAP limit. [Built-in tools](docs/built-in-tools.md) gives the capability name, timing and needs of each check.
 
+A TypeScript project that generates code before its checks, such as a Prisma client, sets the generator in the Manifest. A push and the CI gate then make the files before `tsc` runs, so you do not commit them:
+
+```toml
+[node]
+generate = ["prisma", "generate"]
+```
+
 ### Your own tools
 
 A team policy can [add other tools](docs/add-a-tool.md) of five kinds:

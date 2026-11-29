@@ -17,7 +17,7 @@
   stages: [pre-push]
 - id: gateseal-node-packages
   name: Install the Node project's packages from its lockfile
-  description: Install the packages that the lockfile of the repository's Node project pins, without install scripts, before the hooks that read them. A failed install stops the later hooks.
+  description: Install the packages that the lockfile of the repository's Node project pins, without install scripts, before the hooks that read them. Arguments name an executable of those packages and its own arguments, which run after the install. A failed install or program stops the later hooks.
   entry: gateseal-node-packages
   language: python
   pass_filenames: false

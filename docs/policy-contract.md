@@ -9,7 +9,7 @@
 | `gateseal.toml`: `schema`, `[policy]` | `gateseal configure` writes them at first. `gateseal upgrade` rewrites `[policy]` when it moves the policy. |
 | `gateseal.toml`: `capabilities` | You choose them with `--capability` at first. Edit them later, then run `gateseal configure`. |
 | `gateseal.toml`: `[choices]`, `[exceptions]` | Optional. Add them only to leave a policy default. `gateseal upgrade` can write an exception. |
-| `gateseal.toml`: `[hooks]`, `[ci]` | Optional. Add them when you need your own script or CI. `--ci` writes `[ci]` at first. |
+| `gateseal.toml`: `[hooks]`, `[ci]`, `[node]` | Optional. Add them when you need your own script, CI, or a code generator. `--ci` writes `[ci]` at first. |
 | `gateseal.lock` | `gateseal configure` and `gateseal upgrade` write it. Never edit it. |
 | `.pre-commit-config.yaml`, `.gateseal/`, the CI file | Generated with the Lock. Never edit them. |
 
@@ -161,6 +161,20 @@ Without `files`, a project hook runs at every commit. With `files`, it runs when
 | `standalone` | `false` writes only the job, for your own pipeline to include. Then leave out `default_branch`, `branches` and `schedule`. | `true` |
 
 An invalid value gives `invalid_field` and names the key. An unsupported provider gives `unsupported_ci_provider`.
+
+### Node
+
+`[node]` has one key, `generate`. It runs a code generator before the checks that read the Node project, such as `tsc`, type-aware ESLint rules, knip, and the test tools. Use it when the project generates files that Git does not track, such as a Prisma client or GraphQL types:
+
+<!-- manifest tables: node generate -->
+```toml
+[node]
+generate = ["prisma", "generate"]
+```
+
+`generate` is a list: the name of a program, then its arguments. No shell runs, so each argument is one item. The program must come from a package that the project's lockfile pins. gateseal installs the packages, then starts the program on the policy's Node, in the repository root. It runs once in each stage of such a check: at a push, in the CI gate, and at a commit only if such a check runs at a commit. For more options, use the generator's own config file.
+
+A selected capability must have such a check, or `configure` gives `unused_generate`. A path in place of a program name gives `invalid_field`. If no installed package provides the program, or the program fails, the push stops, and the message names the command.
 
 ## Lock
 
