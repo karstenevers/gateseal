@@ -48,17 +48,8 @@ def test_the_workflow_guards_every_event_with_read_only_full_history():
     checkout, prepare, _, gate = job["steps"]
     assert checkout["uses"] == CHECKOUT
     assert checkout["with"] == {"fetch-depth": 0, "persist-credentials": False}
-    assert gate["env"]["GATESEAL_HEAD"] == "${{ github.sha }}"
-    assert prepare["run"].splitlines()[-2:] == [
-        '  "$command/bin/gateseal" setup',
-        '"$command/bin/gateseal" check',
-    ]
-    assert (
-        gate["run"]
-        .rstrip()
-        .endswith('"$RUNNER_TEMP/gateseal-command/bin/gateseal" gate "$@"')
-    )
-    assert "TOKEN" not in str(gate["env"])
+    assert prepare["run"].splitlines()[-1] == "gateseal check"
+    assert gate == {"name": "Run the gateseal gate", "run": "gateseal gate"}
 
 
 def test_a_push_that_deleted_its_branch_downloads_nothing():

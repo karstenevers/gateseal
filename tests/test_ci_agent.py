@@ -7,14 +7,16 @@ download. So no test here downloads anything.
 """
 
 import os
+import re
 import shutil
 
 import pytest
 from gate_files import gate_file
+from gateseal.ci_providers import PROVIDERS
+from gateseal.environments import JOB_DROPPED, job_environment
 from installation import process
 
 EACH = pytest.mark.parametrize("provider", ["azure", "github"])
-TEMPORARY = {"azure": "AGENT_TEMPDIRECTORY", "github": "RUNNER_TEMP"}
 BASH = shutil.which("bash")
 REQUIREMENT = "gateseal: the gate job needs Linux on x86-64 with glibc,"
 
@@ -64,7 +66,7 @@ def prepare(provider, tmp_path, path=None, **agent):
     step = gate_file(provider).prepare
     environment = {
         "PATH": path,
-        TEMPORARY[provider]: str(temporary),
+        PROVIDERS[provider].temporary: str(temporary),
         "RECORD": str(record),
         **step.env,
         **agent,
@@ -163,48 +165,42 @@ def test_the_jobs_git_reads_the_file_that_git_config_global_names(provider, tmp_
     assert named.read_bytes() == before
 
 
-AGENT_STORAGE = {
-    "PRE_COMMIT_HOME": "pre-commit",
-    "UV_CACHE_DIR": "uv cache",
-    "UV_PYTHON_CACHE_DIR": "uv python cache",
-    "UV_PYTHON_INSTALL_DIR": "uv python",
-    "UV_CONFIG_FILE": "uv.toml",
-    "UV_PROJECT_ENVIRONMENT": "uv project",
-    "PIP_CACHE_DIR": "pip cache",
-    "VIRTUALENV_OVERRIDE_APP_DATA": "virtualenv data",
-    "MISE_CACHE_DIR": "mise cache",
-    "MISE_CONFIG_DIR": "mise config",
-    "MISE_DATA_DIR": "mise data",
-    "MISE_STATE_DIR": "mise state",
-    "MISE_INSTALLS_DIR": "mise installs",
-    "MISE_SYSTEM_DATA_DIR": "mise system",
-    "GIT_TEMPLATE_DIR": "git template",
-}
-"""Variables an agent may set that would move a tool's storage or Git's template."""
-
 STORAGE_CURL = """#!/bin/sh
-{
-  env | grep -E '^(PRE_COMMIT_HOME|(UV|PIP|VIRTUALENV|MISE)_[A-Z_]*)=' | sort
-  env | grep -E '^(GIT_TEMPLATE_DIR|SKIP)='
-  env | grep -E '^XDG_'
-} >"$RECORD"
+env >"$RECORD"
 exit 22
 """
+"""A curl that records the whole environment of the step, then fails."""
+
+NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
+"""The start of a line that sets a variable, and not of a value's later line."""
+
+SHELL = {"PWD", "SHLVL", "_"}
+"""The variables that bash sets itself."""
 
 
 @EACH
-def test_the_job_drops_the_agents_storage_template_mise_settings_and_skips(
+def test_the_preparation_applies_the_job_environment_that_gateseal_applies(
     provider, tmp_path
 ):
     home = agent_home(tmp_path)
-    agent = {name: str(tmp_path / value) for name, value in AGENT_STORAGE.items()}
-    agent |= {"MISE_EXEC_AUTO_INSTALL": "false", "MISE_AUTO_INSTALL": "false"}
-    agent["SKIP"] = "betterleaks"
-    agent["XDG_DATA_HOME"] = str(tmp_path / "agent data")
+    agent = {name: str(tmp_path / name) for name in JOB_DROPPED}
+    agent |= {"MISE_AUTO_INSTALL": "false", "MISE_DATA_DIR": "mise", "KEPT": "yes"}
     bin = stand_ins(tmp_path / "bin", curl=STORAGE_CURL)
     path = f"{bin}{os.pathsep}{os.environ['PATH']}"
     code, error, record = prepare(provider, tmp_path, path, HOME=str(home), **agent)
     assert code == 22, error
     assert record is not None
+    seen = dict(line.split("=", 1) for line in record if NAME.match(line))
     temporary = tmp_path / "agent temp"
-    assert record == [f"MISE_SYSTEM_DATA_DIR={temporary}/gateseal-home/mise-system"]
+    given = {
+        "PATH": path,
+        PROVIDERS[provider].temporary: str(temporary),
+        "RECORD": str(tmp_path / "curl record"),
+        **gate_file(provider).prepare.env,
+        "HOME": str(home),
+        **agent,
+    }
+    expected = job_environment(given, str(temporary))
+    assert {k: v for k, v in seen.items() if k not in SHELL} == expected
+    assert expected["KEPT"] == "yes"
+    assert expected["HOME"] == f"{temporary}/gateseal-home"

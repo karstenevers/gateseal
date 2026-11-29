@@ -355,6 +355,18 @@ def _installed(layout: Layout, pre_commit: str, home: Path) -> bool:
     return python.startswith(PYTHON + ".") and trusted(python) and version == pre_commit
 
 
+def install_pre_commit() -> None:
+    """Install the owned pre-commit unless it starts, as a CI job does.
+
+    The job never clones, so it needs no launcher, template folder or global
+    Git setting.
+    """
+    home = Path.home()
+    layout = Layout(data_root())
+    if not _installed(layout, PRE_COMMIT, home):
+        _install(_find_uv(home), layout, PRE_COMMIT, home)
+
+
 def _install(uv: str, layout: Layout, pre_commit: str, home: Path) -> None:
     """Install pre-commit with uv into the tool folders that gateseal owns."""
     env = dict(
@@ -367,7 +379,7 @@ def _install(uv: str, layout: Layout, pre_commit: str, home: Path) -> None:
         + [f"pre-commit=={pre_commit}"],
         home,
         env,
-        next_step="Fix what uv reports, then run gateseal setup again.",
+        next_step="Fix what uv reports, then run the command again.",
     )
 
 

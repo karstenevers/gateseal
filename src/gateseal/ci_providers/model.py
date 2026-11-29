@@ -2,21 +2,35 @@
 
 A writer turns a GateJob into its provider's file. It owns the triggers, the
 checkout, the temporary directory, how PATH reaches the next step, the token
-source and the mapping from events to gate flags. The check of the machine,
-the job's own home, the pinned downloads, the preparation and the credential
-helper's scope are the same for every provider. Every value the Lock supplies
-is a JSON-quoted YAML scalar and reaches a script only through env.
+source and the table from events to the commits the gate checks. The check of
+the machine, the job's own home, the pinned downloads, the preparation and the
+credential helper's scope are the same for every provider. Every value the
+Lock supplies is a JSON-quoted YAML scalar and reaches a script only through
+env.
 
 The job leaves the agent user's home folder and global Git configuration as
-they were, since a self-hosted agent keeps both between runs. Each step moves
-HOME into the job's temporary directory, which holds everything the job
-installs. The job's global Git configuration includes the agent's, so settings
-an administrator made there still apply.
+they were, since a self-hosted agent keeps both between runs. The preparation
+moves HOME into the job's temporary directory, which holds everything the job
+installs, and each later gateseal command moves its own. The job's global Git
+configuration includes the agent's, so settings an administrator made there
+still apply.
 """
 
 import json
-from collections.abc import Iterable
+import textwrap
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
+from pathlib import Path
+from typing import cast
+
+from gateseal.ci import Revisions
+from gateseal.diagnostics import GatesealError
+from gateseal.environments import (
+    JOB_DROPPED,
+    JOB_DROPPED_PREFIX,
+    JOB_HOME,
+    MISE_SYSTEM,
+)
 
 UV_URL = (
     "https://github.com/astral-sh/uv/releases/download/0.13.6/"
@@ -61,7 +75,7 @@ class GateJob:
     triggers is None when the team's own pipeline includes the job and owns
     when it runs. runner is empty for the hosted image, or names the machine in
     the provider's own terms. python is the uv request for the Python that
-    gateseal setup installs pre-commit on. repository and commit name the
+    the job installs gateseal on. repository and commit name the
     gateseal that the Lock pins. policy_repository is the URL of a Git policy,
     or None for a bundled policy. Each provider decides whether its credential
     helper serves that URL.
@@ -108,30 +122,25 @@ stays gateseal's own check.
 
 
 def job_home(temporary: str) -> str:
-    """Return the lines that give a step the job's own home folder.
+    """Return the lines that give the preparation the job's own home folder.
 
     temporary is the provider's variable for a directory that lasts one job.
-    Every XDG folder falls back to its place in that home, so pre-commit, uv
-    and mise store nothing in the agent's. The agent's own storage variables,
-    its environment for uv projects and its template folder are dropped,
-    since each would take precedence, and so is every mise setting, such as
-    one that turns auto-install off and lets
-    mise start an unchecked program from PATH. mise's system folder moves into
-    the home too, so a tool installed for every user of the agent never stands
-    in for the job's own. The agent's SKIP is dropped, so pre-commit runs
-    every selected hook.
+    The lines apply the job environment that environments.job_environment
+    describes, so uv and Git store nothing in the agent's home before gateseal
+    exists.
     """
-    return f"""\
-export HOME="{temporary}/gateseal-home"
-unset XDG_CONFIG_HOME XDG_CACHE_HOME XDG_DATA_HOME XDG_STATE_HOME
-unset GIT_CONFIG_GLOBAL GIT_TEMPLATE_DIR PRE_COMMIT_HOME SKIP
-unset UV_CACHE_DIR UV_PYTHON_CACHE_DIR UV_PYTHON_INSTALL_DIR UV_CONFIG_FILE
-unset UV_PROJECT_ENVIRONMENT PIP_CACHE_DIR VIRTUALENV_OVERRIDE_APP_DATA
-for name in ${{!MISE_@}}; do
-  unset "$name"
-done
-export MISE_SYSTEM_DATA_DIR="$HOME/mise-system"
-"""
+    width = 72  # pytestmut: skip[num.shift] -- any short width reads well
+    dropped = textwrap.wrap(" ".join(JOB_DROPPED), width)
+    return "".join(
+        [
+            f'export HOME="${temporary}/{JOB_HOME}"\n',
+            *(f"unset {names}\n" for names in dropped),
+            f"for name in ${{!{JOB_DROPPED_PREFIX}@}}; do\n",
+            '  unset "$name"\n',
+            "done\n",
+            f'export MISE_SYSTEM_DATA_DIR="$HOME/{MISE_SYSTEM}"\n',
+        ]
+    )
 
 
 def prepare(temporary: str, extend_path: str) -> str:
@@ -142,12 +151,8 @@ def prepare(temporary: str, extend_path: str) -> str:
     The script first stops on a machine that cannot run the job. The job's
     global Git configuration then includes the agent's files, in Git's own
     order. Git writes the paths, so it quotes them, and it skips an include
-    that names no file. The job builds gateseal from the Lock's commit, on the
-    Python that gateseal setup installs pre-commit with. gateseal setup reads
-    and writes only a Git configuration of its own, with no system file and
-    no settings from the environment, so a template folder or hooks path that
-    the agent set up does not stop it. The job never clones, so it needs no
-    commit launcher.
+    that names no file. The job installs gateseal from the Lock's commit
+    with its commands in $tools, so each later step runs gateseal by its name.
     """
     return f"""\
 set -euo pipefail
@@ -162,7 +167,7 @@ else
   git config --file "$HOME/.gitconfig" --add include.path "$agent_config/git/config"
   git config --file "$HOME/.gitconfig" --add include.path "$agent_home/.gitconfig"
 fi
-tools="{temporary}/gateseal-tools"
+tools="${temporary}/gateseal-tools"
 mkdir -p "$tools"
 curl --fail --location --silent --show-error "$GATESEAL_UV_URL" \\
   --output "$tools/uv.tar.gz"
@@ -174,26 +179,86 @@ echo "$GATESEAL_MISE_SHA256  $tools/mise" | sha256sum --check -
 chmod 0755 "$tools/uv" "$tools/mise"
 export PATH="$tools:$PATH"
 {extend_path}
-command="{temporary}/gateseal-command"
-uv venv --no-config --managed-python --python "$GATESEAL_PYTHON" "$command"
-uv pip install --no-config --python "$command/bin/python" \\
+UV_TOOL_DIR="${temporary}/gateseal-command" UV_TOOL_BIN_DIR="$tools" \\
+  uv tool install --no-config --managed-python --python "$GATESEAL_PYTHON" \\
   "gateseal @ git+$GATESEAL_REPOSITORY@$GATESEAL_COMMIT"
-GIT_CONFIG_GLOBAL="$HOME/.gitconfig-setup" GIT_CONFIG_NOSYSTEM=1 \\
-  GIT_CONFIG_COUNT=0 GIT_CONFIG_PARAMETERS= \\
-  "$command/bin/gateseal" setup
-"$command/bin/gateseal" check
+gateseal check
 """
 
 
 FETCH = "Download the locked tools and hook environments"
 
+UNSUPPORTED = (
+    "Limit the job with a condition to the events that gateseal gate handles, "
+    "or pass --base and --head, --merge, or --after with the --before that "
+    "the event names."
+)
 
-def fetch(temporary: str) -> str:
-    return (
-        "set -euo pipefail\n"
-        + job_home(temporary)
-        + f'"{temporary}/gateseal-command/bin/gateseal" fetch\n'
-    )
+
+@dataclass(frozen=True)
+class Event:
+    """One CI event, read from the job's environment.
+
+    provider names the CI provider in a message, name is the event's name, and
+    environment holds the job's variables.
+    """
+
+    provider: str
+    name: str
+    environment: Mapping[str, str]
+
+    def variable(self, key: str) -> str:
+        """Return the job's variable key, which must not be empty."""
+        value = self.environment.get(key)
+        if not value:
+            raise self.missing(key)
+        return value
+
+    def field(self, path: str, *keys: str) -> str:
+        """Return the text at keys in the JSON file that the variable path names."""
+        try:
+            value: object = json.loads(Path(self.variable(path)).read_bytes())
+        except (OSError, ValueError):
+            raise self.missing(f"the file that {path} names") from None
+        for key in keys:
+            value = (
+                cast(dict[str, object], value).get(key)
+                if isinstance(value, dict)
+                else None
+            )
+        if not isinstance(value, str) or not value:
+            raise self.missing(".".join(keys))
+        return value
+
+    def missing(self, value: str) -> GatesealError:
+        return GatesealError(
+            "unsupported_event",
+            f"gateseal gate cannot read {value} for the {self.name} event in "
+            f"{self.provider}.",
+            next_step=UNSUPPORTED,
+        )
+
+
+Reader = Callable[[Event], Revisions]
+"""Turns one event into the commits that the gate checks."""
+
+
+def read_event(
+    provider: str,
+    variable: str,
+    readers: Mapping[str, Reader],
+    environment: Mapping[str, str],
+) -> Revisions:
+    """Return the commits of the event that variable names, through readers."""
+    name = environment.get(variable, "")
+    reader = readers.get(name)
+    if reader is None:
+        raise GatesealError(
+            "unsupported_event",
+            f"gateseal gate does not handle {name or 'unnamed'} events in {provider}.",
+            next_step=UNSUPPORTED,
+        )
+    return reader(Event(provider, name, environment))
 
 
 def scoped_helper(repository: str, helper: str) -> dict[str, str]:

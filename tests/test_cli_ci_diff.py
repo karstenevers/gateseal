@@ -34,14 +34,18 @@ def clone(configured, monkeypatch):
     configured.reset()
 
 
+def in_ci(monkeypatch, env):
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+
+
 def lines(shown):
     return COLOR.sub("", shown).splitlines()
 
 
 @pytest.mark.parametrize("env", [GITHUB, AZURE], ids=["github", "azure"])
 def test_in_ci_the_log_shows_what_a_hook_changed(clone, monkeypatch, env):
-    for name, value in env.items():
-        monkeypatch.setenv(name, value)
+    in_ci(monkeypatch, env)
     clone.answer(YAML_PASSED + WHITESPACE_FIXED, 1, EDIT)
     code, shown = gateseal(clone.root, "gate")
     assert code == 1
@@ -62,7 +66,7 @@ def test_a_local_gate_prints_no_diff(clone):
 
 
 def test_a_failed_gate_without_a_modified_hook_prints_no_diff(clone, monkeypatch):
-    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    in_ci(monkeypatch, GITHUB)
     clone.answer(EOF_FAILED, 1)
     code, shown = gateseal(clone.root, "gate")
     assert code == 1
@@ -70,7 +74,7 @@ def test_a_failed_gate_without_a_modified_hook_prints_no_diff(clone, monkeypatch
 
 
 def test_a_gate_that_starts_with_changes_shows_no_diff(clone, monkeypatch):
-    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    in_ci(monkeypatch, GITHUB)
     (clone.root / "notes.txt").write_text("edited before the gate\n")
     clone.answer(WHITESPACE_FIXED, 1, EDIT)
     code, shown = gateseal(clone.root, "gate")
@@ -84,7 +88,7 @@ def test_a_gate_that_starts_with_changes_shows_no_diff(clone, monkeypatch):
 
 
 def test_azure_runs_no_logging_command_in_a_changed_line(clone, monkeypatch):
-    monkeypatch.setenv("TF_BUILD", "True")
+    in_ci(monkeypatch, AZURE)
     command = "##vso[task.setvariable variable=x]y"
     clone.answer(WHITESPACE_FIXED, 1, f"printf '{command}\\n' > notes.txt")
     code, shown = gateseal(clone.root, "gate")
@@ -94,7 +98,7 @@ def test_azure_runs_no_logging_command_in_a_changed_line(clone, monkeypatch):
 
 
 def test_a_secret_on_a_changed_line_is_redacted(clone, monkeypatch):
-    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    in_ci(monkeypatch, GITHUB)
     clone.answer(
         WHITESPACE_FIXED, 1, f"printf 'changed ghp_{HALF}{HALF}  \\n' > notes.txt"
     )

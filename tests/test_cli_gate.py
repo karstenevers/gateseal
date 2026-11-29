@@ -137,3 +137,69 @@ def test_a_merge_flag_plans_from_the_commit_it_names(commits):
     code, found, text = gate(root, "--merge", "HEAD")
     assert (code, found) == (2, "invalid_invocation")
     assert named_flags(text) == {"--merge"}
+
+
+def push_event(monkeypatch, directory, before, after):
+    """Make this process a GitHub Actions job for a push from before to after."""
+    path = directory / "event.json"
+    path.write_text(json.dumps({"before": before, "after": after}))
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "push")
+    monkeypatch.setenv("GITHUB_EVENT_PATH", str(path))
+
+
+def test_in_a_ci_job_the_gate_plans_from_the_event(commits, tmp_path, monkeypatch):
+    root, first, second = commits
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    push_event(monkeypatch, tmp_path, first, ZEROS)
+    assert gate(root)[:2] == (0, "nothing_to_check")
+    push_event(monkeypatch, tmp_path, first, second)
+    assert gate(root)[:2] == (3, "needs_setup")
+
+
+def test_in_a_ci_job_the_flags_win_over_the_event(commits, tmp_path, monkeypatch):
+    root, first, _ = commits
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "pull_request_target")
+    code, found, _ = gate(root, "--before", first, "--after", ZEROS)
+    assert (code, found) == (0, "nothing_to_check")
+
+
+@pytest.mark.parametrize(
+    "variables,message",
+    [
+        (
+            {"GITHUB_ACTIONS": "true", "GITHUB_EVENT_NAME": "pull_request_target"},
+            "gateseal gate does not handle pull_request_target events in "
+            "GitHub Actions.",
+        ),
+        (
+            {"TF_BUILD": "True", "BUILD_REASON": "ResourceTrigger"},
+            "gateseal gate does not handle ResourceTrigger events in Azure Pipelines.",
+        ),
+        (
+            {"GITHUB_ACTIONS": "true"},
+            "gateseal gate does not handle unnamed events in GitHub Actions.",
+        ),
+    ],
+    ids=["github", "azure", "unnamed"],
+)
+def test_an_event_the_gate_does_not_handle_exits_2(
+    commits, monkeypatch, variables, message
+):
+    for name, value in variables.items():
+        monkeypatch.setenv(name, value)
+    output = io.StringIO()
+    with contextlib.redirect_stdout(output):
+        code = main(["--repo", str(commits[0]), "--json", "gate"])
+    result = json.loads(output.getvalue())
+    assert (code, result["code"]) == (2, "unsupported_event")
+    assert result["diagnostics"][0]["message"] == message
+    assert named_flags(result["next_steps"][0]) >= {"--base", "--merge", "--after"}
+
+
+def test_an_unhandled_event_fails_before_the_policy_loads(tmp_path, monkeypatch):
+    success(["git", "init", "--quiet", str(tmp_path)], tmp_path)
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_run")
+    assert gate(tmp_path)[:2] == (2, "unsupported_event")

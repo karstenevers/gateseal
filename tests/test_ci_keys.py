@@ -55,7 +55,7 @@ def manual(provider, file):
     """
     if provider == "github":
         return "workflow_dispatch" in file.document[True]
-    return "Manual) " in file.gate.script
+    return PROVIDERS["azure"].revisions({"BUILD_REASON": "Manual"}) is None
 
 
 @EACH

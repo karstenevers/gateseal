@@ -61,21 +61,15 @@ def gate_file(provider, repository=None, branch=BRANCH, pin=PIN, keys=""):
         PROVIDERS[provider].path
     ]
     document = yaml.safe_load(data)
-    if provider == "github":
-        checkout, prepare, fetch, gate = document["jobs"]["gateseal"]["steps"]
-        script = "run"
-    else:
-        [job] = document["jobs"]
-        checkout, prepare, fetch, gate = job["steps"]
-        script = "bash"
-    return GateFile(
-        data,
-        document,
-        checkout,
-        Step(prepare[script], prepare["env"]),
-        Step(fetch[script], fetch.get("env", {})),
-        Step(gate[script], gate["env"]),
-    )
+    checkout, *steps = job(provider, document)["steps"]
+    prepare, fetch, gate = (Step(_script(step), step.get("env", {})) for step in steps)
+    return GateFile(data, document, checkout, prepare, fetch, gate)
+
+
+def _script(step):
+    """Return the script of a step: its run, bash or script key."""
+    [script] = (step[key] for key in ("run", "bash", "script") if key in step)
+    return script
 
 
 def job(provider, document):

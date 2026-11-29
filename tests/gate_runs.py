@@ -1,8 +1,10 @@
 """An in-process gate whose pre-commit is a stand-in, for tests of its CI output.
 
 The real pre-commit needs an install, so a shell script takes the place of its
-Python. It records its arguments, prints the output a test gives it, runs the
-test's edit of the worktree as a hook would, and exits with the test's status.
+Python. It records its arguments, which names of RECORDED are set, and the
+values of SHOWN, so no inherited credential lands on disk. It prints the
+output a test gives it, runs the test's edit of the worktree as a hook would,
+and exits with the test's status.
 The command line, the policy, the worktree and its Git are real.
 """
 
@@ -15,6 +17,7 @@ from pathlib import Path
 from conftest import TRACKED
 from gateseal import setup
 from gateseal.cli import main
+from gateseal.environments import JOB_DROPPED
 from gateseal.worktree import locate_worktree
 from installation import success
 from stand_ins import INSTALLED, configure, executable
@@ -33,8 +36,11 @@ WHITESPACE_FIXED = (
     "\n"
     "Fixing notes.txt\n"
 )
-GITHUB = {"GITHUB_ACTIONS": "true"}
-AZURE = {"TF_BUILD": "True"}
+SHOWN = ("HOME", "MISE_SYSTEM_DATA_DIR", "KEPT", "SKIP")
+RECORDED = (*SHOWN, *JOB_DROPPED, "MISE_DATA_DIR")
+GITHUB = {"GITHUB_ACTIONS": "true", "GITHUB_EVENT_NAME": "workflow_dispatch"}
+AZURE = {"TF_BUILD": "True", "BUILD_REASON": "Manual"}
+"""A manual run of each provider, which checks every file."""
 
 
 @dataclass
@@ -59,6 +65,13 @@ class StandIn:
     def arguments(self):
         return (self.state / "arguments").read_text().splitlines()
 
+    def environment(self):
+        """Return the names of RECORDED set at the last start, with SHOWN's values."""
+        names = (self.state / "names").read_text().splitlines()
+        lines = (self.state / "values").read_text().splitlines()
+        values = dict(line.split("=", 1) for line in lines)
+        return {name: values.get(name) for name in names}
+
     def reset(self):
         success(["git", "checkout", "--", "."], self.root)
         self.answer("")
@@ -72,9 +85,13 @@ def stand_in(directory):
     (root / "notes.txt").write_text("original\n")
     success(["git", "add", *TRACKED, "notes.txt"], root)
     state = directory / "state"
+    shown = " ".join(f'"{name}=${name}"' for name in SHOWN)
+    names = "".join(f'[ -z "${{{name}+x}}" ] || echo {name}\n' for name in RECORDED)
     python = executable(
         state / "python",
         "#!/bin/sh\n" + INSTALLED + f"printf '%s\\n' \"$@\" > '{state / 'arguments'}'\n"
+        f"{{\n{names}}} > '{state / 'names'}'\n"
+        f"printf '%s\\n' {shown} > '{state / 'values'}'\n"
         f"cat '{state / 'output'}'\n"
         f"'{state / 'edit'}'\n"
         f"exit \"$(cat '{state / 'status'}')\"\n",

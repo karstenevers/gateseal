@@ -6,8 +6,11 @@ stages files and runs the installed gateseal gate with the variables that
 GitHub Actions or Azure Pipelines sets, on real pre-commit and hooks.
 """
 
+from pathlib import Path
+
 import pytest
 from conftest import on_machine
+from gate_runs import AZURE, GITHUB
 from gateseal.diagnostics import COLOR
 from installation import clone, process, success
 
@@ -31,8 +34,8 @@ TABLE = (
 HEADER = "Changes that the hooks made:"
 FIXED = "trim trailing whitespace: Failed, files were modified by this hook"
 PROVIDERS = {
-    "github": ({"GITHUB_ACTIONS": "true"}, "::error title=gateseal::"),
-    "azure": ({"TF_BUILD": "True"}, "##vso[task.logissue type=error]"),
+    "github": (GITHUB, "::error title=gateseal::"),
+    "azure": (AZURE, "##vso[task.logissue type=error]"),
 }
 
 
@@ -68,8 +71,23 @@ def provider(request):
     return request.param
 
 
+def fetched(installed, agent):
+    """Give the job's home in agent what gateseal fetch installs there: the
+    installation's pre-commit and its hook environments."""
+    home = agent / "gateseal-home"
+    machine = Path(installed.environment["HOME"])
+    for link, target in (
+        (home / ".local" / "share" / "gateseal", machine / ".local/share/gateseal"),
+        (home / ".cache" / "pre-commit", installed.environment["PRE_COMMIT_HOME"]),
+    ):
+        link.parent.mkdir(parents=True, exist_ok=True)
+        link.symlink_to(target)
+
+
 def gate(installed, root, provider, agent, files):
     """Stage files, then return the gate's text output in provider's CI."""
+    if not (agent / "gateseal-home").exists():
+        fetched(installed, agent)
     for name, data in files.items():
         (root / name).write_bytes(data)
     success(["git", "add", *files], root)

@@ -16,17 +16,19 @@ import secrets
 from collections.abc import Mapping
 from pathlib import Path
 
+from gateseal.ci import Change, Push, Revisions
 from gateseal.ci_providers.model import (
     FETCH,
     GENERATED,
     IMAGE,
     SCHEDULE,
+    Event,
     GateJob,
+    Reader,
     Triggers,
-    fetch,
     flow,
-    job_home,
     prepare,
+    read_event,
     scoped_helper,
     script,
 )
@@ -38,35 +40,36 @@ WORKFLOW = ".github/workflows/gateseal.yml"
 CHECKOUT = "actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5"
 """The checkout pin this repository's own workflows use."""
 
-PREPARE = prepare("$RUNNER_TEMP", 'echo "$tools" >> "$GITHUB_PATH"')
+TEMPORARY = "RUNNER_TEMP"
 
-GATE = (
-    "set -euo pipefail\n"
-    + job_home("$RUNNER_TEMP")
-    + """\
-case "$GATESEAL_EVENT" in
-  pull_request) set -- --base "$GATESEAL_PR_BASE" --head "$GATESEAL_HEAD" ;;
-  merge_group) set -- --base "$GATESEAL_GROUP_BASE" --head "$GATESEAL_HEAD" ;;
-  push) set -- --before "$GATESEAL_PUSH_BEFORE" --after "$GATESEAL_PUSH_AFTER" ;;
-  schedule|workflow_dispatch) set -- ;;
-  *)
-    echo "gateseal: this workflow does not handle $GATESEAL_EVENT events." >&2
-    exit 2
-    ;;
-esac
-"$RUNNER_TEMP/gateseal-command/bin/gateseal" gate "$@"
-"""
-)
-"""The gate step. It uses no array, so that a Bash older than 4.4 runs it too."""
+PREPARE = prepare(TEMPORARY, 'echo "$tools" >> "$GITHUB_PATH"')
 
-GATE_ENV = {
-    "GATESEAL_EVENT": "${{ github.event_name }}",
-    "GATESEAL_HEAD": "${{ github.sha }}",
-    "GATESEAL_PR_BASE": "${{ github.event.pull_request.base.sha }}",
-    "GATESEAL_GROUP_BASE": "${{ github.event.merge_group.base_sha }}",
-    "GATESEAL_PUSH_BEFORE": "${{ github.event.before }}",
-    "GATESEAL_PUSH_AFTER": "${{ github.event.after }}",
+
+def _payload(event: Event, *keys: str) -> str:
+    return event.field("GITHUB_EVENT_PATH", *keys)
+
+
+EVENTS: dict[str, Reader] = {
+    "pull_request": lambda event: Change(
+        _payload(event, "pull_request", "base", "sha"), event.variable("GITHUB_SHA")
+    ),
+    "merge_group": lambda event: Change(
+        _payload(event, "merge_group", "base_sha"), event.variable("GITHUB_SHA")
+    ),
+    "push": lambda event: Push(_payload(event, "before"), _payload(event, "after")),
+    "schedule": lambda event: None,
+    "workflow_dispatch": lambda event: None,
 }
+"""The commits that the gate checks for each event that starts the workflow.
+
+The head of a pull request is the merge commit that GitHub runs it on.
+"""
+
+
+def revisions(environment: Mapping[str, str]) -> Revisions:
+    """Return the commits of the event that runs this job."""
+    return read_event("GitHub Actions", "GITHUB_EVENT_NAME", EVENTS, environment)
+
 
 RUNNING = ("GITHUB_ACTIONS", "true")
 
@@ -185,9 +188,17 @@ def workflow(job: GateJob) -> bytes:
         "        with:",
         "          fetch-depth: 0",
         "          persist-credentials: false",
-        *_step("Set up the locked gateseal, pre-commit and the policy", env, PREPARE),
-        *_step(FETCH, {}, fetch("$RUNNER_TEMP"), BRANCH_NOT_DELETED),
-        *_step("Run the gateseal gate", GATE_ENV, GATE),
+        "      - name: Set up the locked gateseal and the policy",
+        "        shell: bash",
+        "        env:",
+        *(f"          {key}: {value}" for key, value in env.items()),
+        "        run: |",
+        *script(PREPARE, "          "),
+        f"      - name: {FETCH}",
+        f"        if: {BRANCH_NOT_DELETED}",
+        "        run: gateseal fetch",
+        "      - name: Run the gateseal gate",
+        "        run: gateseal gate",
     ]
     return ("\n".join(lines) + "\n").encode()
 
@@ -212,18 +223,4 @@ def _events(triggers: Triggers | None) -> list[str]:
         "  merge_group:",
         "  workflow_dispatch:",
         *(schedule if triggers.schedule else []),
-    ]
-
-
-def _step(
-    name: str, env: dict[str, str], lines: str, condition: str | None = None
-) -> list[str]:
-    return [
-        f"      - name: {name}",
-        *([f"        if: {condition}"] if condition else []),
-        "        shell: bash",
-        *(["        env:"] if env else []),
-        *(f"          {key}: {value}" for key, value in env.items()),
-        "        run: |",
-        *script(lines, "          "),
     ]
