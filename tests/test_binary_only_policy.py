@@ -10,7 +10,7 @@ from team_policy import URL, environment, git, publish
 pytestmark = pytest.mark.integration
 
 POLICY = f"""\
-schema = 5
+schema = 6
 release = "binary-only"
 minimum_compiler = "0.1.0"
 

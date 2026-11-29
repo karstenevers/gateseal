@@ -9,6 +9,17 @@ change the manifest, policy or lock format, and its entry says how to move.
 
 ### Changed
 
+- Each npm lockfile of a policy moves out of `policy.lock` into a file of its
+  own, `locks/<tool>-<version>.package-lock.json`. `policy.lock` records the
+  SHA-256 of each lockfile and keeps the rules of the ESLint presets, so a
+  person can review it: the bundled `policy.lock` goes from 13,692 lines to
+  443. The policy digest covers each lockfile that `policy.lock` names, and
+  gateseal refuses a policy whose lockfile is missing or has another SHA-256.
+  This is policy schema 6, and gateseal refuses a policy of schema 5 with
+  `unsupported_schema`. To move a policy, set `schema = 6` in `policy.toml`
+  and run `gateseal policy lock`. The command resolves each npm lockfile
+  again, so a package deep in a tree can move to a newer version. Review the
+  diff before you release the policy.
 - The generated CI file is shorter. Only the step after the checkout is a
   bash script, which checks the machine, downloads uv and mise, and installs
   gateseal.

@@ -11,6 +11,7 @@ import re
 
 from gateseal.policy import bundled_root
 from gateseal.validation import canonical
+from node_policy import lockfile_path
 
 NODE = "24.22.3"
 """The Node that the bundled policy pins."""
@@ -82,6 +83,10 @@ def widen_prettier(data):
     lock = json.loads((data / "policy.lock").read_bytes())
     lock["components"]["prettier-wide"] = lock["components"].pop("prettier")
     (data / "policy.lock").write_bytes(canonical(lock))
+    for version in lock["components"]["prettier-wide"]["versions"]:
+        (data / lockfile_path("prettier", version)).rename(
+            data / lockfile_path("prettier-wide", version)
+        )
 
 
 def name_strict(data, lock):

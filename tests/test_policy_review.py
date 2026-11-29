@@ -4,6 +4,8 @@ Each test edits the bundled policy.toml in memory and reviews or loads it, as
 gateseal policy check does for a policy's files.
 """
 
+import tomllib
+
 import pytest
 from conftest import BUNDLED_MINIMUM, BUNDLED_TOOLS, newer_release, reviewed_line
 from gateseal import __version__
@@ -235,12 +237,13 @@ def test_alternatives_cannot_be_named_exclude():
 
 
 def test_a_policy_in_an_older_schema_stops_before_its_layout_is_read():
-    text = BUNDLED["policy.toml"].decode().replace("schema = 5", "schema = 4")
+    assert tomllib.loads(BUNDLED["policy.toml"].decode())["schema"] == 6
+    text = BUNDLED["policy.toml"].decode().replace("schema = 6", "schema = 5")
     with pytest.raises(GatesealError) as raised:
         review_policy(reader(text + '\n[components.ruff]\nreviewed = "0.17.1"\n'))
     assert (raised.value.code, str(raised.value)) == (
         "unsupported_schema",
-        f"The policy uses schema 4; gateseal {__version__} reads policy schema 5.",
+        f"The policy uses schema 5; gateseal {__version__} reads policy schema 6.",
     )
 
 

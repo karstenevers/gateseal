@@ -28,7 +28,7 @@ from test_team_tools import (
 from test_team_tools import POLICY as TEAM_POLICY
 
 POLICY = f"""\
-schema = 5
+schema = 6
 release = "team-1"
 minimum_compiler = "0.2.0"
 

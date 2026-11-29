@@ -97,8 +97,8 @@ PYTHON = (
 @pytest.mark.parametrize(
     "change,replacement,category",
     [
-        ("schema = 5", "schema = 4", "unsupported_schema"),
-        ("schema = 5", "schema = 6\nsurprise = 1", "unsupported_schema"),
+        ("schema = 6", "schema = 5", "unsupported_schema"),
+        ("schema = 6", "schema = 7\nsurprise = 1", "unsupported_schema"),
         (
             BUNDLED_MINIMUM,
             'minimum_compiler = "99.0.0"\nsurprise = 1',
@@ -325,6 +325,16 @@ def test_policy_without_secrets_still_loads(tmp_path):
         "rules/crap-typescript.toml",
         "rules/eslint-typed.toml",
         "policy.lock",
+        "locks/eslint-10.15.0.package-lock.json",
+        "locks/prettier-3.10.1.package-lock.json",
+        "locks/tsc-5.9.3.package-lock.json",
+        "locks/tsc-6.0.3.package-lock.json",
+        "locks/tsc-7.0.2.package-lock.json",
+        "locks/knip-6.46.1.package-lock.json",
+        "locks/vitest-5.1.1.package-lock.json",
+        "locks/jest-30.5.2.package-lock.json",
+        "locks/stryker-10.1.1.package-lock.json",
+        "locks/eslint-typed-10.15.0.package-lock.json",
     ]
     assert policy.content_digest != bundled.content_digest
 
@@ -630,6 +640,67 @@ def test_digest_covers_every_fact_of_the_policy_lock(tmp_path):
 
     relock(tmp_path, change)
     assert load_policy_tree(tmp_path).content_digest != bundled.content_digest
+
+
+PRETTIER_LOCKFILE = "locks/prettier-3.10.1.package-lock.json"
+
+
+def write_lockfile(root, data):
+    """Write data as the bundled Prettier's lockfile, and its SHA-256 to policy.lock."""
+    (root / PRETTIER_LOCKFILE).write_bytes(data)
+
+    def change(components):
+        record = components["prettier"]["versions"]["3.10.1"]
+        record["lockfile_sha256"] = hashlib.sha256(data).hexdigest()
+
+    relock(root, change)
+
+
+def test_digest_covers_each_lockfile_under_locks(tmp_path):
+    bundled = tree(tmp_path)
+    data = (tmp_path / PRETTIER_LOCKFILE).read_bytes()
+    assert data.count(b"sha512-7") == 1
+    write_lockfile(tmp_path, data.replace(b"sha512-7", b"sha512-8"))
+    assert load_policy_tree(tmp_path).content_digest != bundled.content_digest
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        lambda data: json.dumps(json.loads(data)).encode(),
+        lambda data: b"[]\n",
+        lambda data: b"\xff",
+    ],
+    ids=["not canonical", "not an object", "not JSON"],
+)
+def test_a_lockfile_must_hold_the_bytes_that_policy_lock_writes(tmp_path, data):
+    """Its SHA-256 alone would admit bytes that configure never writes."""
+    tree(tmp_path)
+    write_lockfile(tmp_path, data((tmp_path / PRETTIER_LOCKFILE).read_bytes()))
+    with pytest.raises(GatesealError) as failure:
+        load_policy_tree(tmp_path)
+    assert (failure.value.code, str(failure.value)) == (
+        "policy_lock_edited",
+        f"{PRETTIER_LOCKFILE} is not the file whose SHA-256 policy.lock records; "
+        "it was edited.",
+    )
+
+
+def test_a_lockfile_sha_256_must_be_a_lowercase_sha_256(tmp_path):
+    tree(tmp_path)
+    digest = hashlib.sha256((tmp_path / PRETTIER_LOCKFILE).read_bytes()).hexdigest()
+
+    def change(components):
+        components["prettier"]["versions"]["3.10.1"]["lockfile_sha256"] = digest.upper()
+
+    relock(tmp_path, change)
+    with pytest.raises(GatesealError) as failure:
+        load_policy_tree(tmp_path)
+    assert (failure.value.code, str(failure.value)) == (
+        "policy_lock_edited",
+        "policy.lock: components.prettier.versions.3.10.1.lockfile_sha256 must be "
+        "a lowercase SHA-256.",
+    )
 
 
 def test_policy_rejects_symlink_asset_and_parent(tmp_path):

@@ -17,7 +17,7 @@ from team_policy import git
 
 HOOKS = "https://github.com/pre-commit/pre-commit-hooks"
 POLICY = """\
-schema = 5
+schema = 6
 release = "team-1"
 minimum_compiler = "0.1.0"
 

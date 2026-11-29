@@ -25,6 +25,16 @@ BUNDLED = (
     "rules/pyright.toml",
     "rules/ruff.toml",
     "rules/uv-audit.toml",
+    "locks/eslint-10.15.0.package-lock.json",
+    "locks/eslint-typed-10.15.0.package-lock.json",
+    "locks/jest-30.5.2.package-lock.json",
+    "locks/knip-6.46.1.package-lock.json",
+    "locks/prettier-3.10.1.package-lock.json",
+    "locks/stryker-10.1.1.package-lock.json",
+    "locks/tsc-5.9.3.package-lock.json",
+    "locks/tsc-6.0.3.package-lock.json",
+    "locks/tsc-7.0.2.package-lock.json",
+    "locks/vitest-5.1.1.package-lock.json",
     "README.md",
 )
 

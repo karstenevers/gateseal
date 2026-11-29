@@ -17,6 +17,7 @@ from gateseal import npm_tool
 from gateseal.policy import bundled_root
 from gateseal.validation import canonical
 from installation import clone, process, success
+from node_policy import lockfile_path
 from npm_tools import hook_command, install_of, on_node, pinned_node, record, start
 from team_policy import URL, environment, git, publish
 from typescript_policy import (
@@ -490,8 +491,7 @@ def test_a_package_missing_from_the_lockfile_stops_the_first_install(adopted, tm
 def test_an_optional_package_that_npm_drops_stops_the_first_install(adopted, tmp_path):
     """npm ci leaves out an optional package whose hash differs, and exits 0."""
     consumer, env = adopted
-    lock = json.loads((bundled_root() / "policy.lock").read_bytes())
-    lockfile = lock["components"]["tsc"]["versions"]["7.0.2"]["lockfile"]
+    lockfile = json.loads((bundled_root() / lockfile_path("tsc", "7.0.2")).read_bytes())
     platform = on_node(consumer, env, "-p", 'process.platform+"-"+process.arch')
     native = f"node_modules/@typescript/typescript-{platform}"
     lockfile["packages"][native]["integrity"] = BROKEN

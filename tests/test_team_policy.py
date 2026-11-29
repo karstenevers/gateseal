@@ -346,7 +346,7 @@ def test_bundled_consumer_adopts_by_editing_its_manifest(
         ),
         (
             lambda data: (data / "policy.toml").write_text(
-                (data / "policy.toml").read_text().replace("schema = 5", "schema = 4")
+                (data / "policy.toml").read_text().replace("schema = 6", "schema = 5")
             ),
             "unsupported_schema",
         ),
@@ -533,7 +533,7 @@ def test_interrupted_fetch_stops_git(monkeypatch, tmp_path):
 
 
 FIXTURES = "https://github.com/karstenevers/gateseal-fixtures.git"
-FIXTURE_COMMIT = "dc0f0b246c9bbabfd86fa04bc183e4450d67594f"
+FIXTURE_COMMIT = "cfe7719a8695cac93dd527e365894e3e5c5d364f"
 """The fixture repository's commit whose policy folder is the bundled policy."""
 
 

@@ -6,9 +6,9 @@ checks each archive that the Policy Lock lacks, and records the archives
 under node. The Lock records the Node once, in native_artifacts.node, in the
 record shape of a release binary.
 
-gateseal policy lock also records npm's lockfile of each tool from npm.
-gateseal's own hook, npm_tool, reads both records from the Lock and starts the
-tool.
+gateseal policy lock also records npm's lockfile of each tool from npm, in a
+file under locks/ whose SHA-256 the Policy Lock holds. gateseal's own hook,
+npm_tool, reads both records from the Lock and starts the tool.
 """
 
 from __future__ import annotations
@@ -100,8 +100,8 @@ def read_tree(
     if locked != dependencies:
         raise lock_failure(
             "policy_lock_stale",
-            f"policy.lock locks {json.dumps(locked)} for "
-            f"{subject}, but its definition and policy.toml give "
+            f"The lockfile of {subject} locks {json.dumps(locked)}, but its "
+            "definition and policy.toml give "
             f"{json.dumps(dependencies, sort_keys=True)}.",
         )
     for path, entry in packages.items():
@@ -109,7 +109,7 @@ def read_tree(
         if path and not nested(entry, "inBundle") and not hashed:
             raise GatesealError(
                 "invalid_field",
-                f"policy.lock locks {path} for {subject} without an integrity hash.",
+                f"The lockfile of {subject} locks {path} without an integrity hash.",
             )
     program = nested(packages, f"node_modules/{package}", "bin", executable)
     if not isinstance(program, str):

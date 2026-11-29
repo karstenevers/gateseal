@@ -1,4 +1,4 @@
-"""A policy's capabilities and the tools each one runs, as policy schema 5 says.
+"""A policy's capabilities and the tools each one runs.
 
 capabilities.<capability>.tools holds a table for each tool of the
 capability, in the order a selection compiles them. The table says how the

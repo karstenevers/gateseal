@@ -1,6 +1,6 @@
 # Policy format
 
-A policy directory contains `policy.toml`, its rule files, optional tool definitions, and generated `policy.lock`. To create a complete policy from the bundled example, run this in a directory without a `policy/` entry:
+A policy directory contains `policy.toml`, its rule files, optional tool definitions, and the generated `policy.lock` and `locks/`. To create a complete policy from the bundled example, run this in a directory without a `policy/` entry:
 
 ```sh
 gateseal policy init policy
@@ -16,6 +16,7 @@ See [Author a team policy](author-a-policy.md) for editing and release steps. A 
 | `rules/` | `policy init` creates the bundled rules. Edit them for your team. |
 | `tools/<name>.toml` | Optional. Write one only to add a tool that gateseal does not ship. |
 | `policy.lock` | `gateseal policy init`, `lock` and `add` write it. Never edit it. |
+| `locks/` | The same commands write one npm lockfile for each reviewed version of a tool from npm. Never edit them. |
 
 ## Example
 
@@ -23,7 +24,7 @@ This small policy offers four capabilities. Repositories choose from them. The c
 
 <!-- policy tables: team -->
 ```toml
-schema = 5
+schema = 6
 release = "team-2026.11"
 minimum_compiler = "0.3.0"
 
@@ -67,7 +68,7 @@ A repository selects this policy in its Manifest. [Manifest and Lock](policy-con
 
 ## Policy fields
 
-`policy.toml` uses schema `5`. It needs a printable `release` label of at most 128 characters and `minimum_compiler` in `major.minor.patch` form. It needs at least one capability and one tool per capability. Tools and capabilities run in file order.
+`policy.toml` uses schema `6`. It needs a printable `release` label of at most 128 characters and `minimum_compiler` in `major.minor.patch` form. It needs at least one capability and one tool per capability. Tools and capabilities run in file order.
 
 Optional `time_budget_seconds` sets the CI gate's [time budget](ci-gate.md#time-budget) in whole seconds.
 
@@ -128,13 +129,15 @@ Each release is flat. The keys `extends`, `extend`, `inherit`, `include`, and `b
 
 ## Policy lock
 
-`policy.lock` is generated JSON. It records the upstream Git commit, the archive URL and SHA-256, or the PyPI package for each reviewed version. For an npm tool, it records npm's lockfile of the tool's package and `packages`: every package that npm installs, with its integrity hash. For an ESLint rule file with [presets](tool-definitions.md#presets), it also records `presets`: the rules of each preset, by package and preset name. `gateseal policy check` validates the file offline. `gateseal policy lock` and `gateseal policy add` check upstream data and download new archives before writing. An executable marked `check_at_commit` also gets an executable SHA-256.
+`policy.lock` is generated JSON. It records the upstream Git commit, the archive URL and SHA-256, or the PyPI package for each reviewed version. For an npm tool, it records the SHA-256 of the version's lockfile, `locks/<tool>-<version>.package-lock.json`. That file is npm's lockfile of the tool's package and `packages`: every package that npm installs, with its integrity hash. A repository that selects the tool gets the same bytes in `.gateseal/<tool>.package-lock.json`. For an ESLint rule file with [presets](tool-definitions.md#presets), it also records `presets`: the rules of each preset, by package and preset name. `gateseal policy check` validates the file offline. `gateseal policy lock` and `gateseal policy add` check upstream data and download new archives before writing. An executable marked `check_at_commit` also gets an executable SHA-256.
+
+`gateseal policy lock` and `gateseal policy add` keep a lockfile that still locks the same packages, so npm runs only for a new version or a new set of packages. They delete each file in `locks/` that no reviewed version names. gateseal ignores any other file in `locks/`.
 
 A policy with `node` also gets a `node` record: the version, and the URL and SHA-256 of the archive for each platform.
 
 | Code | Meaning |
 | --- | --- |
-| `policy_lock_missing`, `policy_lock_stale`, `policy_lock_unreviewed`, `policy_lock_edited` | The file is missing or does not agree with the policy. Run `gateseal policy lock`. |
+| `policy_lock_missing`, `policy_lock_stale`, `policy_lock_unreviewed`, `policy_lock_edited` | `policy.lock`, or a lockfile that it names, is missing or does not agree with the policy. The message names the file. Run `gateseal policy lock`. |
 | `upstream_changed` | A recorded tag, checksum or package changed. Investigate before accepting it. |
 | `upstream_tag_missing`, `upstream_asset_missing`, `upstream_checksum_missing`, `upstream_release_missing` | The expected upstream release data is missing. |
 | `upstream_checksum_mismatch`, `upstream_executable_missing` | The downloaded archive failed verification or lacks the expected executable. |
@@ -148,6 +151,6 @@ See [Author a team policy](author-a-policy.md#review-a-tool-version) for review 
 
 ## Policy digest
 
-The digest is a fingerprint of all policy files: `policy.toml`, the named rule files, the named tool definitions, and `policy.lock`. The same content always gives the same digest. Any change to these files, such as an edit or a new, removed or renamed file, gives a new digest. The digest identifies the content. It does not prove who published it.
+The digest is a fingerprint of all policy files: `policy.toml`, the named rule files, the named tool definitions, `policy.lock`, and each lockfile in `locks/` that `policy.lock` names. The same content always gives the same digest. Any change to these files, such as an edit or a new, removed or renamed file, gives a new digest. The digest identifies the content. It does not prove who published it.
 
 The digest is a SHA-256 over each file's path and content, in path order. For the exact byte format, see `content_stream` in [`policy.py`](https://github.com/karstenevers/gateseal/blob/main/src/gateseal/policy.py).

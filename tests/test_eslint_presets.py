@@ -11,8 +11,14 @@ import json
 import pytest
 from gateseal import authoring
 from gateseal.policy import load_policy_tree
-from gateseal.validation import canonical
-from node_policy import VERSION, docs, lockfile, releases  # noqa: F401
+from node_policy import (  # noqa: F401
+    VERSION,
+    docs,
+    edit_record,
+    lock_records,
+    lockfile,
+    releases,
+)
 from test_lock_configure import refused
 from test_team_tools import consumer, team
 
@@ -23,7 +29,7 @@ DEPENDENCIES = {"eslint": ESLINT, **PACKAGES}
 STALE_LOCK = "Run gateseal policy lock in the policy directory."
 
 POLICY = f"""\
-schema = 5
+schema = 6
 release = "team-1"
 minimum_compiler = "0.2.0"
 node = "{VERSION}"
@@ -105,16 +111,18 @@ def eslint_policy(tmp_path, rules=RULES, policy=POLICY):
 
 
 def record(root, version=ESLINT):
-    lock = json.loads((root / "policy.lock").read_bytes())
-    return lock["components"]["eslint"]["versions"][version]
+    return lock_records(root)["eslint"]["versions"][version]
 
 
 def edit_presets(root, edit):
     """Rewrite the presets of eslint's Policy Lock record with edit."""
+    edit_record(root, "eslint", ESLINT, edit)
+
+
+def written(root):
+    """Return eslint's record as policy.lock itself holds it."""
     lock = json.loads((root / "policy.lock").read_bytes())
-    versions = lock["components"]["eslint"]["versions"]
-    versions[ESLINT] = edit(versions[ESLINT])
-    (root / "policy.lock").write_bytes(canonical(lock))
+    return lock["components"]["eslint"]["versions"][ESLINT]
 
 
 def asked(preset_releases):
@@ -130,6 +138,8 @@ def test_lock_records_each_preset_s_rules_beside_the_lockfile(
     assert locked.code == "locked"
     assert [note.message for note in locked.notes][1:] == [NOTE]
     assert record(root) == RECORD
+    assert written(root).keys() == {"lockfile_sha256", "presets"}
+    assert written(root)["presets"] == RECORD["presets"]
     assert preset_releases.evaluated == [
         (
             "eslint_presets.mjs",
@@ -184,7 +194,8 @@ def test_a_new_preset_is_read_alone_and_a_removed_one_is_dropped(
         '"@typescript-eslint/recommended", "@typescript-eslint/strict"]',
     )
     (root / "rules/eslint.toml").write_text(added)
-    authoring.lock(root)
+    assert authoring.lock(root).changed == ("policy.lock",)
+    assert written(root)["presets"][PLUGIN]["strict"] == STRICT
     assert asked(preset_releases)[1:] == [{PLUGIN: ["strict"]}]
     assert record(root)["presets"][PLUGIN] == {
         "recommended": TYPESCRIPT,

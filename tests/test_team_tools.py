@@ -38,7 +38,7 @@ CAVEAT = (
 COMMIT = "c0ffee" + "0" * 34
 
 POLICY = """\
-schema = 5
+schema = 6
 release = "team-1"
 minimum_compiler = "0.1.0"
 

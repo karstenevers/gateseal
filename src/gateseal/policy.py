@@ -1,3 +1,13 @@
+"""Load a policy: policy.toml, the files it names, and its Policy Lock.
+
+policy.lock records every fact that gateseal policy lock read from upstream
+for each reviewed version. A tool from npm's facts include npm's lockfile,
+which is too long to review among the others. So policy.lock keeps only its
+SHA-256, and the lockfile is a file of its own under locks/, in the bytes that
+configure writes into a repository. This module joins each such file into its
+record on load and splits it out on write, so the kinds see one record.
+"""
+
 import hashlib
 import re
 from collections.abc import Callable, Iterable, Mapping
@@ -18,6 +28,7 @@ from gateseal.policy_tools import (
 )
 from gateseal.tools.choices import Choice
 from gateseal.tools.model import (
+    NAME,
     Catalog,
     Release,
     Scope,
@@ -29,8 +40,10 @@ from gateseal.tools.model import (
 from gateseal.tools.node import NAME as NODE
 from gateseal.tools.node import read_node
 from gateseal.validation import (
+    STABLE,
     canonical,
     decode_json,
+    digest,
     fields,
     mapping,
     parse_toml,
@@ -40,7 +53,7 @@ from gateseal.validation import (
     version_key,
 )
 
-SCHEMAS = frozenset({5})
+SCHEMAS = frozenset({6})
 """The policy schemas this compiler reads."""
 
 INHERITANCE = frozenset({"base", "extend", "extends", "include", "inherit"})
@@ -60,6 +73,88 @@ LOCK = "policy.lock"
 
 LOCK_COMMAND = "gateseal policy lock"
 """The command that writes the Policy Lock, which its generated_by names."""
+
+LOCKS = "locks"
+"""The folder beside policy.lock that holds npm's lockfile of each version."""
+
+LOCKFILE_SUFFIX = ".package-lock.json"
+"""The end of each lockfile's name."""
+
+LOCKFILE_NAME = re.compile(
+    rf"{NAME.pattern}-{STABLE.pattern}{re.escape(LOCKFILE_SUFFIX)}"
+)
+"""The name of a file in LOCKS that lockfile_path can give, so gateseal may
+delete it. Any other file there is the author's."""
+
+LOCKFILE = "lockfile"
+"""The field of a record as the kinds read it that holds npm's lockfile."""
+
+LOCKFILE_SHA256 = "lockfile_sha256"
+"""The field of a record in policy.lock that holds the SHA-256 of its lockfile."""
+
+
+def lockfile_path(tool: str, version: str) -> str:
+    """Return the policy file of tool's lockfile at version.
+
+    A version has no hyphen, so no two tools' files share a name.
+    """
+    return f"{LOCKS}/{tool}-{version}{LOCKFILE_SUFFIX}"
+
+
+def read_record(
+    tool: str, version: str, record: object, read_asset: Callable[[str], bytes]
+) -> tuple[dict[str, object], Asset | None]:
+    """Return a version's record from policy.lock as the kinds read it, and
+    the policy file of its lockfile, if it names one.
+
+    policy.lock names a lockfile by its SHA-256, and the kinds get the
+    lockfile in its place. The file must hold exactly the bytes that
+    split_record writes. A lockfile inside the record is refused, so
+    policy.lock never shows a tree that the file under locks/ does not hold.
+    """
+    field = f"components.{tool}.versions.{version}"
+    found = dict(mapping(record, field))
+    path = lockfile_path(tool, version)
+    if LOCKFILE in found:
+        raise lock_failure(
+            "policy_lock_edited",
+            f"{LOCK} holds the lockfile of {tool} {version}, which belongs in {path}.",
+        )
+    if LOCKFILE_SHA256 not in found:
+        return found, None
+    sha256 = digest(found.pop(LOCKFILE_SHA256), f"{field}.{LOCKFILE_SHA256}")
+    try:
+        data = read_asset(path)
+    except FileNotFoundError:
+        raise lock_failure(
+            "policy_lock_missing", f"The policy has no {path}, which {LOCK} names."
+        ) from None
+    try:
+        lockfile: object = decode_json(data)
+    except GatesealError:
+        lockfile = None
+    if hashlib.sha256(data).hexdigest() != sha256 or canonical(lockfile) != data:
+        raise lock_failure(
+            "policy_lock_edited",
+            f"{path} is not the file whose SHA-256 {LOCK} records; it was edited.",
+        )
+    return found | {LOCKFILE: lockfile}, Asset(path, data)
+
+
+def split_record(
+    tool: str, version: str, record: Mapping[str, object]
+) -> tuple[dict[str, object], Asset | None]:
+    """Return a kind's record as policy.lock holds it, and its lockfile's file.
+
+    It undoes read_record.
+    """
+    if LOCKFILE not in record:
+        return dict(record), None
+    found = dict(record)
+    data = canonical(found.pop(LOCKFILE))
+    found[LOCKFILE_SHA256] = hashlib.sha256(data).hexdigest()
+    return found, Asset(lockfile_path(tool, version), data)
+
 
 PATH_CHOICE = re.compile(r"[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*")
 """A repository-relative path a choice may name: portable characters only, so
@@ -417,7 +512,7 @@ def load_policy(
     """Validate one flat policy whose files read_asset returns by relative name.
 
     Its Policy Lock must hold exactly the facts of the versions it reviews,
-    as gateseal policy lock writes them.
+    as gateseal policy lock writes them, and each lockfile it names.
     """
     review = review_policy(read_asset, compiler=compiler)
     try:
@@ -428,18 +523,26 @@ def load_policy(
         ) from None
     records, recorded = _records(data, review.catalogs, review.node)
     tools: dict[str, Tool] = {}
+    lockfiles: list[Asset] = []
     try:
         node = None if review.node is None else read_node(review.node, recorded)
         for name, use in review.uses.items():
             definition = review.definitions[name]
+            versions: dict[str, object] = {}
+            for version, record in records[name].items():
+                versions[version], lockfile = read_record(
+                    name, version, record, read_asset
+                )
+                if lockfile is not None:
+                    lockfiles.append(lockfile)
             tools[name] = definition.source.offer(
-                definition, use, review.catalogs[name], records[name], node
+                definition, use, review.catalogs[name], versions, node
             )
     except GatesealError as exc:
         if exc.code != "invalid_field":
             raise
         raise lock_failure("policy_lock_edited", f"{LOCK}: {exc}") from exc
-    assets = (*review.assets, Asset(LOCK, data))
+    assets = (*review.assets, Asset(LOCK, data), *lockfiles)
     return Policy(
         review.release,
         review.minimum_compiler,

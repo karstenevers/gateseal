@@ -34,12 +34,18 @@ paths = ['''(?:^|/)tests/fixtures/''']
 
 The file's own rules fill gaps in the built-in ones. Its top-level `filter` replaces the filter built into Betterleaks, which drops findings that look like placeholders. A new Betterleaks version can change its built-in rules and filter, so review them when you review the version.
 
-If you remove a capability, remove its tables and rule files. Run `gateseal policy lock policy` after changing reviewed versions or tools. The generated `policy.lock` records the reviewed upstream commits, archive checksums, PyPI packages and npm lockfiles. Check the policy. Then commit it:
+If you remove a capability, remove its tables and rule files. Run `gateseal policy lock policy` after changing reviewed versions or tools. The generated `policy.lock` records the reviewed upstream commits, archive checksums and PyPI packages, and the SHA-256 of each npm lockfile in `locks/`. Check the policy. Then commit it:
 
 ```sh
 gateseal policy check policy
 git add policy
 git commit -m 'Start team policy'
+```
+
+GitHub shows `policy.lock` in a diff, because you review it. The files in `locks/` are long, and you do not need to read them. To collapse them in GitHub diffs, add this line to `.gitattributes` at the root of the policy repository. Use the path of your policy directory:
+
+```text
+policy/locks/** linguist-generated
 ```
 
 ## Review a tool version
@@ -52,7 +58,7 @@ gateseal policy pin betterleaks <version> policy
 gateseal policy check policy
 ```
 
-The first command checks the reviewed releases against upstream and updates `policy.lock`. The second selects the reviewed version as the default. Review both files before committing. To remove a reviewed version, move its pin first if necessary. Remove it from `reviewed` and any `requires` entry. Run `gateseal policy lock policy`.
+The first command checks the reviewed releases against upstream and updates `policy.lock` and `locks/`. The second selects the reviewed version as the default. Review both files before committing. To remove a reviewed version, move its pin first if necessary. Remove it from `reviewed` and any `requires` entry. Run `gateseal policy lock policy`.
 
 If a tag or checksum changed upstream, `policy lock` reports `upstream_changed`. Investigate the change before accepting it. If you approve it, delete `policy/policy.lock`. Regenerate it and review every change before committing. See [Policy lock](policy-format.md#policy-lock) for errors.
 

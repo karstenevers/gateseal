@@ -27,6 +27,7 @@ import pytest
 from conftest import BUNDLED_TOOLS, on_machine
 from gateseal.validation import canonical
 from installation import clone, process, success
+from node_policy import lockfile_path
 from node_projects import (
     DEPRECATED_OPTION,
     DEVELOPMENT,
@@ -867,6 +868,9 @@ def with_typecheck(data):
     record = lock["components"]["tsc"]["versions"][TYPESCRIPT]
     lock["components"]["typecheck"] = {"versions": {TYPESCRIPT: record}}
     (data / "policy.lock").write_bytes(canonical(lock))
+    (data / lockfile_path("typecheck", TYPESCRIPT)).write_bytes(
+        (data / lockfile_path("tsc", TYPESCRIPT)).read_bytes()
+    )
 
 
 LOOSE = TSCONFIG.replace('"strict": true', '"strict": false')

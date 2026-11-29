@@ -72,41 +72,41 @@ install serves both."""
 GOLDEN = {
     ("hygiene",): {
         "gateseal.lock": (
-            "9b67dfd6fdb05a8e79d5c53bb891dfc76cf8cbcb1becf4ef08f97d3c78b7e292"
+            "44f2145d043b72af4b2ed5463d3859f389e8b046f511deed448139517a8997fc"
         ),
         CONFIG: "8c5cad35ae3a2f3e9090967cbb3bf10153977d424e757041c4a4b341cf7b037b",
     },
     ("hygiene", CI): {
         "gateseal.lock": (
-            "39856b7747c6665c1229d8bd728a31f5ac4cd3b5616be454d408447cbb42af47"
+            "ff2f2e511ed34ed4ab0b620033f16eb151a87fef089f647430a1574a04e17e14"
         ),
         CONFIG: "8c5cad35ae3a2f3e9090967cbb3bf10153977d424e757041c4a4b341cf7b037b",
         WORKFLOW: "263c4d035a50a7f4c9bf3657977e676b0ff5bc998daa0a7b4dc9e8e6c6138a9a",
     },
     ("hygiene", "python"): {
         "gateseal.lock": (
-            "2aa693bda49a612078aa6d387d99fb6ca1f0af4da2bf188a2669dd344ab182ab"
+            "9f168e30d158d062282c5cb7f8e45e8468b819d5c127ade47c50aab0cca2d212"
         ),
         CONFIG: "236167f59d52dffe1396b17fcd41d294855e7f02d2b642ec8302d49ba761eaa7",
         **PYTHON,
     },
     ("hygiene", "secrets"): {
         "gateseal.lock": (
-            "8a85c4970b94c26428241acd29464b4e3fe4a9c123b29fab7a9a66c801658464"
+            "ddc8f069c826dbdd43f6caa69579eeea134d40145646f82de52e18b9900c6ff0"
         ),
         CONFIG: "37382b79b644e6eddcc574268eea858d24d3aedf841071c4d200eff8a779e813",
         **SECRETS,
     },
     ("hygiene", "secrets", BETTERLEAKS_1_8): {
         "gateseal.lock": (
-            "fdbd491069b00307d15d33b47a425eb12982da11dfa2b63e36bbb8c5c39a785c"
+            "0299f2a923f4dcda8e059bf786cc21e05c4527e3f46036189f252e4742b9e13d"
         ),
         CONFIG: "11961c1b20fc0c5bd290e7d76bf99f3e3e048a7e7facc671fc7ab9e683d90251",
         **SECRETS,
     },
     ("hygiene", "python", "secrets"): {
         "gateseal.lock": (
-            "c5770eb9f15cd0168c66d2c9c91bb47a39f076155e2001db69dc102e681c5e2c"
+            "1c440017974241ac5547a19dbfe346c1ac0cb6ad955b76648de56916fd6b130a"
         ),
         CONFIG: "e24f68c3866a967b197d4f863f58a90cdc986221bc26d4c080e359dac264b2a7",
         **PYTHON,
@@ -114,7 +114,7 @@ GOLDEN = {
     },
     ("hygiene", "python", "secrets", BETTERLEAKS_1_8): {
         "gateseal.lock": (
-            "280a92d21084d254746a237a898f52f798b57390d8ea76d8a853222f1d982b4a"
+            "b6bbe2344c9256a08c13980cee2c10640667857883721d4536bb47d44b7d3d5f"
         ),
         CONFIG: "ac9c680e62a7426b1e4b3c2d74ea94190542465bfb97582b4dbff55e182f9427",
         **PYTHON,
@@ -122,7 +122,7 @@ GOLDEN = {
     },
     ("hygiene", "python", "secrets", EXCLUDE): {
         "gateseal.lock": (
-            "ec13d12ebfb6a376d262d53b115522e5ff9432bbff9c04cb75e49a380c590f1c"
+            "0cfae588380ca1d909dd7298faa031bb9e489f5a86f3f3e1a83123a743d2e905"
         ),
         CONFIG: "6707e55f53944a8c929a28ef17e7c13fe28d6e414f735c9714b4c20b4ee51fc4",
         **PYTHON,
@@ -130,7 +130,7 @@ GOLDEN = {
     },
     ("hygiene", "python", "python-types"): {
         "gateseal.lock": (
-            "95cb12116f43fce58c36105f6bb77d1da907c6b2d5ef9b24cf75dc707c2ea84b"
+            "726f8c5f4bc8926af3087b5f9b258d5e3a6fe66798c13d86d7d36434d42461dd"
         ),
         CONFIG: "4cf07b2f0a246da78625c58be61c1f1557590ae4ce31e8a746a1a4cb611571c1",
         PYRIGHT: "e54cf168d05c0ce31ddcfb8ce904805d82e00a49db243f98ba7e23de2d312684",
@@ -138,14 +138,14 @@ GOLDEN = {
     },
     ("hygiene", "typescript"): {
         "gateseal.lock": (
-            "22333e2ae6d5c3f0f72d0e1449b7455bac3b8e9290e4f2796e682752ca081ca3"
+            "cbe6cdf8a8d91da8da6efda366064b52343fef4ea1bbf8abff596c248002a564"
         ),
         CONFIG: "b96d91315461442585f300d9272d6317dbaf0bdff8b2f9ba4ddc5b218d340a6c",
         **TYPESCRIPT,
     },
     ("hygiene", "typescript", "typescript-types"): {
         "gateseal.lock": (
-            "01351c0be9fcd107c2c400508703ca228b6e98efa3b30f1c70aff67322cce46b"
+            "b111ef750cd11eef9aab01799b8b4ba149a57273c0c4ffda507a6bd43174c509"
         ),
         CONFIG: "45e7fd010427200b9b51552cb144cb75b6f78b4e8de4182f854b5d51d5b7f840",
         ".gateseal/tsc.package-lock.json": (
@@ -161,7 +161,7 @@ GOLDEN = {
         "typescript-unused",
     ): {
         "gateseal.lock": (
-            "f84ca26ff7c1396af79ce835a3b1a87c454304c1888c591229d54efdcb7a3952"
+            "bb49a51cb37ebd1db9d05369b823b9afd796cc6f2115b20c1b6e0c00a00a9f78"
         ),
         CONFIG: "b6e9536f0b68aad704cf8595795cab17bedd7ee78b0ad90ccbd71550c44410e0",
         ".gateseal/tsc.package-lock.json": (
@@ -183,7 +183,7 @@ GOLDEN = {
     },
     ("hygiene", "typescript-vitest", "typescript-crap", "typescript-mutation"): {
         "gateseal.lock": (
-            "d335159c8496e266d5b8f6ef646a09780232598034b2f9979ff0e9d49e5ff953"
+            "ecc04ddeabfb49236703bf069d0eed4b6b2aac538f171b1d223610c56ba140ff"
         ),
         CONFIG: ("3b29b19a6fbf4e1846a12c23fb20ae8c9581e86165f94b8e6a5a14edf269d2ae"),
         ".gateseal/crap-typescript.toml": (
@@ -204,7 +204,7 @@ GOLDEN = {
     },
     ("hygiene", "typescript-jest", "typescript-crap"): {
         "gateseal.lock": (
-            "166819d837aef154c96a4a7c6620f15f52defce628c60ceda82b32471e58eb2b"
+            "44bc4a61a92098c040affbf72916c6b33dfd4d82043c9ae6edddf5d6dc1b81f5"
         ),
         CONFIG: ("3f910e2a472fe58277b0cac78cf930a4a9dd294d9a662fdaf251280725e9559c"),
         ".gateseal/crap-typescript.toml": (
@@ -219,7 +219,7 @@ GOLDEN = {
     },
     ("hygiene", "typescript", "typescript-typed-lint"): {
         "gateseal.lock": (
-            "ceb43845fe03dfe689f98b5a1954ef9b85b1ccb1f9bbc5c7bef7195a52c070ff"
+            "d70a8694fbe2992b0d2abed6016eeda5da207b238ece504aad7346a96a2ef9b2"
         ),
         CONFIG: "8753553e9380db267619de84e9e8e4e601ee82c1fb47c1532af2b819b0054cf5",
         **TYPESCRIPT,

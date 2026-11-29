@@ -402,7 +402,7 @@ def test_an_eslint_configuration_takes_no_choices():
 
 
 POLICY = """\
-schema = 5
+schema = 6
 release = "team-1"
 minimum_compiler = "0.2.0"
 node = "24.22.3"

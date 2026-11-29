@@ -2,9 +2,11 @@
 
 Each version's Policy Lock record is npm's lockfile of the tool's package and
 its packages, which configure writes as an owned output, and the rules of the
-presets that an ESLint rule file names, which eslint_presets reads. Each hook is
-gateseal's own hook, npm_tool, with the tool's name and its executable's, and
-excludes every file that gateseal writes, so a formatter never rewrites one.
+presets that an ESLint rule file names, which eslint_presets reads. policy.lock
+keeps the lockfile in a file of its own, which policy joins into the record.
+Each hook is gateseal's own hook, npm_tool, with the tool's name and its
+executable's, and excludes every file that gateseal writes, so a formatter
+never rewrites one.
 The Lock records each tool in components under its name, and its Node once in
 native_artifacts.
 """
