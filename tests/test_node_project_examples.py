@@ -12,7 +12,7 @@ import tomllib
 from doc_examples import example
 from gateseal import authoring
 from gateseal.policy import load_policy_tree
-from node_policy import VERSION, lockfile
+from node_policy import VERSION, lock_records, lockfile
 from node_project_policy import (
     HEADER,
     TYPESCRIPT,
@@ -63,7 +63,7 @@ def test_the_tsc_app_example_locks_its_typescript_package(tmp_path, registry):  
     root = app_policy(tmp_path)
     assert authoring.lock(root).code == "locked"
     assert authoring.check(root).code == "consistent"
-    components = json.loads((root / "policy.lock").read_bytes())["components"]
+    components = lock_records(root)
     compiler = {"typescript": TYPESCRIPT}
     assert components["tsc-app"] == {
         "versions": {TYPESCRIPT: {"lockfile": lockfile(compiler)}}

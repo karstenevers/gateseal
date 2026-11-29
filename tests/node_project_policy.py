@@ -43,7 +43,7 @@ output = "plain"
 """
 
 HEADER = f"""\
-schema = 5
+schema = 6
 release = "team-1"
 minimum_compiler = "0.2.0"
 node = "{VERSION}"

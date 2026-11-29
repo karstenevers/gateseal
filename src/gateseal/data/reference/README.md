@@ -3,8 +3,9 @@
 This directory is a gateseal policy. Repositories adopt one release of it, a
 tag of this repository, and their commits run the checks it describes.
 gateseal reads only `policy.toml`, the files it names under `rules/`, the
-definitions of the tools it adds under `tools/`, and `policy.lock`. It ignores
-this README and every other file.
+definitions of the tools it adds under `tools/`, `policy.lock`, and the npm
+lockfiles under `locks/` that `policy.lock` names. It ignores this README and
+every other file.
 
 ## Edit
 
@@ -65,16 +66,18 @@ this README and every other file.
 
 ## Generate
 
-- `gateseal policy lock` writes `policy.lock`. It reads each reviewed
-  version's commit from its release tag and each archive's SHA-256 from the
-  release's checksum file, and downloads each new archive to check it. It
-  runs npm on the policy's Node to record each npm tool's lockfile: every
-  package that npm installs, with its integrity hash.
-  `gateseal policy add` writes it the same way. Run lock after you add or
-  remove a reviewed version by hand, and never edit `policy.lock` by hand.
+- `gateseal policy lock` writes `policy.lock` and `locks/`. It reads each
+  reviewed version's commit from its release tag and each archive's SHA-256
+  from the release's checksum file, and downloads each new archive to check
+  it. It runs npm on the policy's Node to write each npm tool's lockfile to
+  `locks/<tool>-<version>.package-lock.json`: every package that npm
+  installs, with its integrity hash. `policy.lock` records the SHA-256 of
+  each lockfile. `gateseal policy add` writes both the same way. Run lock
+  after you add or remove a reviewed version by hand, and never edit
+  `policy.lock` or `locks/` by hand.
 - `gateseal policy check` proves offline that `policy.lock` agrees with
-  `policy.toml`. Run it before you commit. Configure and check refuse a
-  policy that fails it.
+  `policy.toml` and the lockfiles. Run it before you commit. Configure and
+  check refuse a policy that fails it.
 
 `gateseal policy lock` never changes a fact that `policy.lock` already
 records. When upstream changes one, such as a tag that moved, it stops and

@@ -17,7 +17,7 @@ from gateseal.policy import load_policy_tree
 from gateseal.processes import Timed
 from gateseal.tools import load_definition
 from gateseal.tools.model import Origin
-from node_policy import VERSION, lockfile
+from node_policy import VERSION, lock_records, lockfile
 from node_project_policy import (
     POLICY,
     TYPESCRIPT,
@@ -77,7 +77,7 @@ def reached(origin, monkeypatch):
 def test_policy_lock_records_the_package_of_tsc(tmp_path, registry):  # noqa: F811
     root = typed(tmp_path)
     assert authoring.lock(root).code == "locked"
-    components = json.loads((root / "policy.lock").read_bytes())["components"]
+    components = lock_records(root)
     assert components["tsc"] == {
         "versions": {TYPESCRIPT: {"lockfile": lockfile(COMPILER)}}
     }

@@ -22,8 +22,9 @@ import pytest
 from archives import tar_gz
 from conftest import BUNDLED_TOOLS, newer_release, reviewed_line, with_git_config
 from gateseal.policy import bundled_root
+from gateseal.tools.npm_package import NpmTool
 from installation import clone, process, success
-from node_policy import node_files
+from node_policy import lock_records, node_files
 
 EXACT_VERSION = re.compile(r"\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.+-]+)?")
 HOOKS = "https://github.com/pre-commit/pre-commit-hooks"
@@ -150,12 +151,11 @@ def serve_node(root):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
     lockfiles = {
-        json.dumps(
-            record["lockfile"]["packages"][""]["dependencies"], sort_keys=True
-        ): record["lockfile"]
-        for component in locked["components"].values()
-        for record in component["versions"].values()
-        if "lockfile" in record
+        json.dumps(lockfile["packages"][""]["dependencies"], sort_keys=True): lockfile
+        for lockfile in (
+            json.loads(path.read_bytes())
+            for path in (bundled_root() / "locks").iterdir()
+        )
     }
     (root / "npm.json").write_text(json.dumps(lockfiles))
     presets = {}
@@ -234,8 +234,15 @@ def started(installed, tmp_path):
     directory = tmp_path / "team ü" / "policy"
     result = installed.cli(tmp_path, "policy", "init", str(directory))
     assert result["code"] == "initialized"
+    lockfiles = [
+        f"locks/{name}-{version}.package-lock.json"
+        for name, tool in BUNDLED_TOOLS.items()
+        if isinstance(tool, NpmTool)
+        for version in tool.versions
+    ]
     assert sorted(result["changed"]) == [
         "README.md",
+        *sorted(lockfiles),
         "policy.lock",
         "policy.toml",
         "rules/betterleaks.toml",
@@ -258,7 +265,13 @@ def lock_document(directory):
 
 
 def test_init_writes_the_bundled_policy_that_checks(installed, started):
-    for name in ("policy.toml", "policy.lock", "README.md", "rules/ruff.toml"):
+    for name in (
+        "policy.toml",
+        "policy.lock",
+        "README.md",
+        "rules/ruff.toml",
+        "locks/jest-30.5.2.package-lock.json",
+    ):
         assert (started / name).read_bytes() == (bundled_root() / name).read_bytes()
     checked = installed.cli(started, "policy", "check", str(started))
     assert checked["code"] == "consistent"
@@ -483,23 +496,25 @@ def test_lock_reads_the_bundled_facts_from_the_real_upstream(installed, started)
     """
     (started / "policy.lock").unlink()
     locked = installed.cli(started, "policy", "lock", str(started))
-    assert locked["changed"] == ["policy.lock"]
-    assert pinned(lock_document(started)) == pinned(lock_document(bundled_root()))
+    assert "policy.lock" in locked["changed"]
+    assert pinned(started) == pinned(bundled_root())
 
 
-def pinned(document):
-    """Return document with each npm lockfile cut to the packages pinned exactly.
+def pinned(directory):
+    """Return directory's Policy Lock records with each npm lockfile cut to the
+    packages pinned exactly.
 
     The root pins the tool's package and its packages, and a package may pin
     others, such as TypeScript's native executables. npm resolves a range to
     its newest match, so a package that only ranges require may differ.
     """
-    for component in document["components"].values():
+    components = lock_records(directory)
+    for component in components.values():
         for record in component["versions"].values():
             if "lockfile" in record:
                 packages = record["lockfile"]["packages"]
                 record["lockfile"]["packages"] = exact_pins(packages)
-    return document
+    return components
 
 
 def exact_pins(packages):
@@ -576,7 +591,7 @@ def test_add_reviews_a_version_and_pin_makes_it_the_pin(installed, upstream, loc
 
 COMMENTED = """\
 # Our team's policy. gateseal reads this file; people edit it.
-schema = 5
+schema = 6
 release = "team-2026.11"
 minimum_compiler = "0.1.0"
 

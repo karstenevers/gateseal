@@ -6,11 +6,13 @@ policy lock and add would reach the network.
 """
 
 import hashlib
+import json
 from base64 import b64encode
 
 import pytest
 from gateseal import authoring
 from gateseal.tools.model import MissingUpstream
+from gateseal.validation import canonical
 from test_team_tools import Upstream as TeamUpstream
 from test_team_tools import team
 
@@ -66,7 +68,7 @@ exclude = []
 """
 
 POLICY = f"""\
-schema = 5
+schema = 6
 release = "team-1"
 minimum_compiler = "0.2.0"
 node = "{VERSION}"
@@ -117,6 +119,40 @@ def node_record(version=VERSION):
         },
         "version": version,
     }
+
+
+def lockfile_path(tool, version):
+    """Return the policy file of npm's lockfile of tool at version."""
+    return f"locks/{tool}-{version}.package-lock.json"
+
+
+def lock_records(root):
+    """Return root's Policy Lock records by tool, each with the lockfile it names.
+
+    A record holds lockfile_sha256, and its lockfile is a file under locks/;
+    each returned record holds that lockfile as lockfile in its place.
+    """
+    components = json.loads((root / "policy.lock").read_bytes())["components"]
+    for tool, component in components.items():
+        for version, record in component["versions"].items():
+            if "lockfile_sha256" in record:
+                data = (root / lockfile_path(tool, version)).read_bytes()
+                assert sha(data) == record.pop("lockfile_sha256")
+                record["lockfile"] = json.loads(data)
+    return components
+
+
+def edit_record(root, tool, version, edit):
+    """Rewrite the Policy Lock record of tool at version, as lock_records gives
+    it, with edit, and write its lockfile under locks/ as gateseal does."""
+    lock = json.loads((root / "policy.lock").read_bytes())
+    record = edit(lock_records(root)[tool]["versions"][version])
+    if isinstance(record, dict) and "lockfile" in record:
+        data = canonical(record.pop("lockfile"))
+        (root / lockfile_path(tool, version)).write_bytes(data)
+        record["lockfile_sha256"] = sha(data)
+    lock["components"][tool]["versions"][version] = record
+    (root / "policy.lock").write_bytes(canonical(lock))
 
 
 PROGRAMS = {"typescript": "tsc"}

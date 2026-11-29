@@ -10,7 +10,7 @@ from gateseal.diagnostics import GatesealError
 from gateseal.policy_toml import pinned, reviewed
 
 NEWEST_FIRST = """\
-schema = 5
+schema = 6
 
 # Reviewed formatter.
 [capabilities.python.tools.ruff]

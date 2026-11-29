@@ -29,10 +29,12 @@ from node_policy import (
     RULES,
     VERSION,
     docs,
+    lock_records,
     lockfile,
     releases,  # noqa: F401
 )
 from node_policy import POLICY as DOCS
+from node_policy import edit_record as edit_policy_record
 from stand_ins import executable
 from test_health import NEED, check, gateseal, hygiene, machine  # noqa: F401
 from test_lock_configure import refused
@@ -58,16 +60,9 @@ def locked_policy(tmp_path, policy=DOCS, definition=DEFINITION):
     return root
 
 
-def lock_records(root):
-    return json.loads((root / "policy.lock").read_bytes())["components"]
-
-
 def edit_record(root, edit):
     """Rewrite the Policy Lock record of prettier-docs at its pin with edit."""
-    lock = json.loads((root / "policy.lock").read_bytes())
-    versions = lock["components"]["prettier-docs"]["versions"]
-    versions[PRETTIER] = edit(versions[PRETTIER])
-    (root / "policy.lock").write_bytes(canonical(lock))
+    edit_policy_record(root, "prettier-docs", PRETTIER, edit)
 
 
 def hooks(locked):
@@ -136,8 +131,9 @@ def test_a_package_bump_is_an_edit_and_a_lock(tmp_path, releases):  # noqa: F811
     assert (stale.code, stale.next_step) == ("policy_lock_stale", STALE_LOCK)
     bumped = DEPENDENCIES | {"prettier-plugin-toml": "2.0.7"}
     assert str(stale) == (
-        f"policy.lock locks {json.dumps(DEPENDENCIES, sort_keys=True)} for "
-        f"prettier-docs {PRETTIER}, but its definition and policy.toml give "
+        f"The lockfile of prettier-docs {PRETTIER} locks "
+        f"{json.dumps(DEPENDENCIES, sort_keys=True)}, but its definition and "
+        "policy.toml give "
         f"{json.dumps(bumped, sort_keys=True)}."
     )
     assert authoring.lock(root).code == "locked"
@@ -181,8 +177,9 @@ def test_a_package_without_an_integrity_hash_is_refused(
 
     edit_record(root, unhashed)
     failure = refused(load_policy_tree, root)
-    assert "policy.lock locks node_modules/prettier-plugin-toml for prettier-docs " in (
-        str(failure)
+    assert (
+        f"The lockfile of prettier-docs {PRETTIER} locks "
+        "node_modules/prettier-plugin-toml without" in str(failure)
     )
     assert str(failure).endswith("without an integrity hash.")
 

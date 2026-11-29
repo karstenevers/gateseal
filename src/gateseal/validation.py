@@ -58,11 +58,13 @@ def schema(value: object) -> None:
         raise GatesealError("unsupported_schema", "Only schema 1 is supported.")
 
 
+STABLE = re.compile(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)")
+"""A stable major.minor.patch release."""
+
+
 def version(value: object, field: str) -> str:
     text = string(value, field)
-    if not re.fullmatch(
-        r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)", text
-    ):
+    if not STABLE.fullmatch(text):
         raise GatesealError(
             "invalid_field", f"{field} must be a stable major.minor.patch release."
         )

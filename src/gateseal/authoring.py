@@ -2,9 +2,10 @@
 
 gateseal policy lock and gateseal policy add are the only commands that read
 facts from upstream. They resolve each reviewed version through its Tool Kind
-and write the Policy Lock. Every other command, gateseal policy check
-included, loads a policy offline and refuses a lock that disagrees with
-policy.toml.
+and write the Policy Lock with the lockfiles under locks/ that it names, and
+delete each lockfile there that it no longer names. Every other command,
+gateseal policy check included, loads a policy offline and refuses a lock
+that disagrees with policy.toml or with its lockfiles.
 """
 
 import fcntl
@@ -15,24 +16,35 @@ import platform
 import tempfile
 import urllib.error
 import urllib.request
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from pathlib import Path
 from typing import cast
 
 from gateseal import __version__, npm_tool, policy_toml, sources
 from gateseal.diagnostics import GatesealError, Note, Result
-from gateseal.managed_files import open_directory, read, read_optional, write_atomic
+from gateseal.managed_files import (
+    make_parents,
+    open_directory,
+    read,
+    read_optional,
+    remove,
+    write_atomic,
+)
 from gateseal.policy import (
     LOCK,
     LOCK_COMMAND,
+    LOCKFILE_NAME,
+    LOCKS,
     POLICY,
     Policy,
     Review,
     bundled_root,
     load_bundled_policy,
     load_policy,
+    read_record,
     require_compatible,
     review_policy,
+    split_record,
 )
 from gateseal.processes import execute, find_tool
 from gateseal.python_releases import first_trusted, trusted
@@ -201,12 +213,27 @@ class Snapshot:
             raise FileNotFoundError(name)
         return data
 
-    def write(self, files: dict[str, bytes]) -> tuple[str, ...]:
+    def unnamed_lockfiles(self, named: Collection[str]) -> dict[str, None]:
+        """Return each lockfile under locks/ that named lacks, to delete.
+
+        Only a name that gateseal could write counts. Each is read, so a
+        change to it before the write stops the write.
+        """
+        found = sorted((self.root / LOCKS).glob("*"))
+        unnamed = [
+            f"{LOCKS}/{p.name}" for p in found if LOCKFILE_NAME.fullmatch(p.name)
+        ]
+        unnamed = [name for name in unnamed if name not in named]
+        for name in unnamed:
+            self.read_optional(name)
+        return dict.fromkeys(unnamed)
+
+    def write(self, files: dict[str, bytes | None]) -> tuple[str, ...]:
         """Write each file whose content changed, in order, and return their names.
 
-        A lock on the policy directory makes the comparison and the writes one
-        step for every policy command. A file keeps its permissions, and a new
-        one is written as init writes it.
+        None deletes a file. A lock on the policy directory makes the
+        comparison and the writes one step for every policy command. A file
+        keeps its permissions, and a new one is written as init writes it.
         """
         changed: list[str] = []
         with open_directory(self.root) as directory:
@@ -220,14 +247,19 @@ class Snapshot:
                     )
             for name, new in files.items():
                 old, path = self.read_optional(name), self.root / name
-                if new != old:
+                if new == old:
+                    continue
+                if new is None:
+                    remove(self.root, name)
+                else:
                     mode = 0o644
                     if old is not None:
                         # pytestmut: off[num.shift] -- reading it refused execute bits
                         mode = path.stat().st_mode & 0o666
                         # pytestmut: on
+                    make_parents(self.root, name)
                     write_atomic(path, new, mode)
-                    changed.append(name)
+                changed.append(name)
         return tuple(changed)
 
 
@@ -292,25 +324,42 @@ def init(root: Path) -> Result:
     )
 
 
-def _recorded(data: bytes | None) -> tuple[dict[str, dict[str, object]], object]:
+UNKEPT = frozenset({"policy_lock_missing", "policy_lock_edited", "invalid_field"})
+"""The refusals of a recorded version that its kind resolves again: a missing
+or edited lockfile, or a record that is not one. A failed read still stops."""
+
+
+def _recorded(
+    data: bytes | None, reader: Callable[[str], bytes]
+) -> tuple[dict[str, dict[str, object]], object]:
     """Return each version's record in an existing lock, by tool and version.
 
     The lock's node record, or None, comes second. Only the structure that
     holds the records must be intact; each kind and lock_node compare a
-    record with upstream themselves.
+    record with upstream themselves. A record whose lockfile is missing or
+    edited is not kept, so its kind resolves it again.
     """
     if data is None:
         return {}, None
+
+    def kept(name: str, version: str, record: object) -> object:
+        try:
+            return read_record(name, version, record, reader)[0]
+        except GatesealError as exc:
+            if exc.code not in UNKEPT:
+                raise
+            return None
+
     try:
         document = decode_json(data)
         components = mapping(document.get("components"), "components")
-        return {
+        records = {
             name: mapping(
                 mapping(value, f"components.{name}").get("versions"),
                 f"components.{name}.versions",
             )
             for name, value in components.items()
-        }, document.get(NODE)
+        }
     except GatesealError as exc:
         raise GatesealError(
             "policy_lock_edited",
@@ -318,16 +367,23 @@ def _recorded(data: bytes | None) -> tuple[dict[str, dict[str, object]], object]
             next_step=f"Restore {LOCK} from Git, or delete it to resolve every "
             f"reviewed version again, then run {LOCK_COMMAND}.",
         ) from exc
+    return {
+        name: {
+            version: kept(name, version, record) for version, record in versions.items()
+        }
+        for name, versions in records.items()
+    }, document.get(NODE)
 
 
 def _resolve(
     reader: Callable[[str], bytes], existing: bytes | None, rerun: str
-) -> tuple[bytes, Policy]:
+) -> tuple[dict[str, bytes], Policy]:
     """Return the Policy Lock of every version the policy reviews, and the policy.
 
-    A fact the existing lock records is kept and must equal upstream's; only
-    a version or platform without one gets new facts. The new lock must pass
-    the check every load runs.
+    The files come by name: each lockfile, then policy.lock. A fact the
+    existing lock records is kept and must equal upstream's; only a version
+    or platform without one gets new facts. The new lock must pass the check
+    every load runs.
     """
     release = platform.python_version()
     if not trusted(release):
@@ -340,7 +396,7 @@ def _resolve(
             f"gateseal=={__version__}, then rerun {rerun}.",
         )
     review = review_policy(reader)
-    recorded, node = _recorded(existing)
+    recorded, node = _recorded(existing, reader)
     with tempfile.TemporaryDirectory(prefix="gateseal-") as scratch:
         upstream = Releases(find_tool("git"), Path(scratch), rerun)
         document: dict[str, object] = {"generated_by": LOCK_COMMAND}
@@ -348,24 +404,28 @@ def _resolve(
             document[NODE] = lock_node(review.node, node, upstream)
             upstream.node = read_node(review.node, document[NODE])
         components: dict[str, object] = {}
+        files: dict[str, bytes] = {}
         for name, catalog in sorted(review.catalogs.items()):
             definition, kept = review.definitions[name], recorded.get(name, {})
-            components[name] = {
-                "versions": {
-                    version: definition.source.lock(
-                        definition,
-                        review.uses[name],
-                        catalog,
-                        version,
-                        kept.get(version),
-                        upstream,
-                    )
-                    for version in sorted(catalog.requires)
-                }
-            }
+            versions: dict[str, object] = {}
+            for version in sorted(catalog.requires):
+                record = definition.source.lock(
+                    definition,
+                    review.uses[name],
+                    catalog,
+                    version,
+                    kept.get(version),
+                    upstream,
+                )
+                versions[version], lockfile = split_record(name, version, record)
+                if lockfile is not None:
+                    files[lockfile.path] = lockfile.content
+            components[name] = {"versions": versions}
         document["components"] = components
-    data = canonical(document)
-    return data, load_policy(lambda name: data if name == LOCK else reader(name))
+    files[LOCK] = canonical(document)
+    return files, load_policy(
+        lambda name: files[name] if name in files else reader(name)
+    )
 
 
 def lock(root: Path) -> Result:
@@ -374,12 +434,12 @@ def lock(root: Path) -> Result:
     A refusal writes nothing, so a rerun converges.
     """
     snapshot = Snapshot(root)
-    data, policy = _resolve(snapshot.read, snapshot.read_optional(LOCK), LOCK_COMMAND)
+    files, policy = _resolve(snapshot.read, snapshot.read_optional(LOCK), LOCK_COMMAND)
     return Result(
         "policy lock",
         "locked",
         f"{LOCK} holds the facts of every version policy.toml reviews.",
-        changed=snapshot.write({LOCK: data}),
+        changed=snapshot.write(files | snapshot.unnamed_lockfiles(files)),
         notes=_notes(policy),
     )
 
@@ -428,7 +488,7 @@ def add(root: Path, tool: str, requested: str) -> Result:
     edited = policy_toml.reviewed(source, tool, exact) if new else source
     command = f"gateseal policy add {tool} {exact}"
     try:
-        data, policy = _resolve(
+        files, policy = _resolve(
             lambda name: edited if name == POLICY else snapshot.read(name),
             snapshot.read_optional(LOCK),
             command,
@@ -446,7 +506,9 @@ def add(root: Path, tool: str, requested: str) -> Result:
         "policy add",
         "added",
         f"{POLICY} reviews {tool} {exact}, and {LOCK} holds its facts.",
-        changed=snapshot.write({POLICY: edited, LOCK: data}),
+        changed=snapshot.write(
+            {POLICY: edited} | files | snapshot.unnamed_lockfiles(files)
+        ),
         next_steps=_pin_step(catalog, tool, exact),
         notes=_notes(policy),
     )

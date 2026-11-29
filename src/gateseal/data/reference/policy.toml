@@ -1,4 +1,4 @@
-schema = 5
+schema = 6
 release = "2026.11-team-tools"
 minimum_compiler = "0.3.0"
 

@@ -74,7 +74,7 @@ reads = ["coverage.json"]
 """
 TESTS = '[capabilities.tests.tools.measure]\npin = "1.0.0"\nreviewed = ["1.0.0"]\n'
 SCORES = '[capabilities.scores.tools.score]\npin = "1.0.0"\nreviewed = ["1.0.0"]\n'
-HEAD = 'schema = 5\nrelease = "team-1"\nminimum_compiler = "0.2.0"\n\n'
+HEAD = 'schema = 6\nrelease = "team-1"\nminimum_compiler = "0.2.0"\n\n'
 PUSH = 'stages = ["push", "ci"]'
 COMMIT = 'stages = ["commit", "run", "ci"]'
 GATE = 'stages = ["ci"]'

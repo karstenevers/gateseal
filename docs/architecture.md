@@ -109,7 +109,7 @@ The first commit hook compares staged generated files with the staged Lock. When
 The Lock pins each tool's direct inputs. It does not freeze every transitive dependency:
 
 - **Release binaries,** such as Betterleaks, must match the SHA-256 that the Lock records. A policy can also check the installed executable at each commit, as the bundled Betterleaks does. `gateseal run` and the CI gate do not check a cached executable again.
-- **Tools from npm,** such as ESLint, install the packages that `policy.lock` records with their integrity hashes. They run on a Node archive whose SHA-256 the Lock records.
+- **Tools from npm,** such as ESLint, install the packages of the lockfile that `policy.lock` names, each checked against its integrity hash. They run on a Node archive whose SHA-256 the Lock records.
 - **Python hooks,** such as Ruff, Pyright, coverage.py, pytestmut, deptry, and uv's lockfile check and audit, install a PyPI package at a pinned version, without a locked wheel hash.
 - **Tools that read the project,** such as Pyright, deptry, `tsc` and knip, read the packages that the repository's own lockfile pins. gateseal stops when `uv.lock` replaces a tool with a package of the same name and version from the project's own source. The Node install runs no install scripts. An npm or pnpm setting can stop the push, but it cannot make the push pass with other packages than the lockfile pins. knip also runs the configuration files of the tools that it knows, such as `vitest.config.ts`.
 

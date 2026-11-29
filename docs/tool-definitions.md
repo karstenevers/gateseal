@@ -120,7 +120,7 @@ Each hook is gateseal's own hook `gateseal-npm-tool`, with the tool's hook ID as
 The kind guarantees these things, whatever a definition says:
 
 - **Node.** The hook runs the pinned Node, whatever Node is on `PATH`. mise installs it at the first use and checks its SHA-256 against the Lock.
-- **Packages.** npm installs exactly the packages that `policy.lock` records, each checked against its integrity hash. A changed hash or a missing package stops the hook.
+- **Packages.** npm installs exactly the packages of the lockfile that `policy.lock` names, each checked against its integrity hash. A changed hash or a missing package stops the hook.
 - **Install scripts.** No install script of a package runs.
 - **npm settings.** npm reads only these settings of your `.npmrc`: `proxy`, `https-proxy`, `noproxy`, `cafile`, `registry` and a registry's own settings, such as its token.
 - **Generated files.** The hook never gets a file that gateseal writes. A tool with the `project` scope reads the working tree itself, so its own arguments must keep it away from these files.
