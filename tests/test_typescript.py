@@ -84,8 +84,20 @@ def adopt(installed, consumer, env, *flags):
     return consumer
 
 
+def npm_cache(home):
+    """Return each path in the npm cache of the user whose home is home."""
+    return sorted(path.relative_to(home) for path in (home / ".npm").rglob("*"))
+
+
 @pytest.fixture(scope="module")
-def module_adopted(installed, tmp_path_factory):
+def user_npm_cache(installed):
+    """The user's npm cache before the adoption, which a Node project's hook in
+    another module may have filled on the same test worker."""
+    return npm_cache(Path(installed.environment["HOME"]))
+
+
+@pytest.fixture(scope="module")
+def module_adopted(installed, user_npm_cache, tmp_path_factory):
     """A consumer of the bundled typescript capability, and its environment."""
     root = tmp_path_factory.mktemp("typescript consumer ü").resolve()
     with on_machine(installed):
@@ -400,7 +412,7 @@ def test_a_commit_runs_no_code_of_a_preset(adopted):
     assert "a preset ran" not in output
 
 
-def test_each_hook_keeps_its_packages_in_a_folder_of_its_own(adopted):
+def test_each_hook_keeps_its_packages_in_a_folder_of_its_own(adopted, user_npm_cache):
     consumer, env = adopted
     eslint = install_of(consumer, env, "eslint")
     prettier = install_of(consumer, env, "prettier")
@@ -416,7 +428,7 @@ def test_each_hook_keeps_its_packages_in_a_folder_of_its_own(adopted):
         "package-lock.json",
         "package.json",
     ]
-    assert not (Path(env["HOME"]) / ".npm").exists()
+    assert npm_cache(Path(env["HOME"])) == user_npm_cache
 
 
 def test_a_later_commit_asks_the_registry_nothing(adopted):

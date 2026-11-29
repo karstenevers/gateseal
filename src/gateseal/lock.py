@@ -90,8 +90,9 @@ def compile_outputs(
     The native configuration starts with gateseal's own repository at the
     pinned commit, whose hook checks the staged files against the Lock before
     any tool runs. A node-project tool adds the repository's hook that
-    installs the project's packages, so they are in place before the tool
-    runs. Each tool renders its repository after it, in
+    installs the project's packages and then runs the Manifest's generate
+    command, so the packages and the generated files are in place before the
+    tool runs. Each tool renders its repository after it, in
     capability order, and declares its own outputs, which its capability's
     choices may change. A capability's exclude choice applies to the hooks of
     every tool the policy puts in it, so a file is kept from a tool only by a
@@ -104,7 +105,10 @@ def compile_outputs(
     CI installs and the policy repository its credential helper serves.
     """
     repositories = [
-        pin.hook_repository(selection.pushes, *install_hook_entries(selection.tools)),
+        pin.hook_repository(
+            selection.pushes,
+            *install_hook_entries(selection.tools, selection.generate),
+        ),
         *(tool.entry(_exclude(selection, tool), pin) for tool in selection.tools),
     ]
     if selection.repository_hooks:

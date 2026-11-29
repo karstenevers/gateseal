@@ -15,6 +15,9 @@ Guarantees this module owns, whatever a definition says:
   lockfile pins into node_modules, without install scripts, before the tool's
   hooks run, in each stage that runs one of them. The install stops when the
   lockfile no longer matches package.json.
+- Generated files: the same hook then runs the Manifest's generate command,
+  a program of the installed packages, so the tool's hooks read what it
+  generates. A Manifest with generate needs a tool of this kind.
 - A project: configure and every command that loads the Lock require
   package.json and exactly one of package-lock.json and pnpm-lock.yaml at the
   repository root. A push through pre-commit alone has no such check, but the
@@ -90,22 +93,32 @@ def require_project(root: Path, tools: Iterable[Tool]) -> None:
         )
 
 
-def install_hook_entries(tools: Iterable[Tool]) -> tuple[dict[str, object], ...]:
+def reads_project(tools: Iterable[Tool]) -> bool:
+    """Tell whether a tool of tools reads the repository's Node project."""
+    return bool(_project_tools(tools))
+
+
+def install_hook_entries(
+    tools: Iterable[Tool], generate: tuple[str, ...]
+) -> tuple[dict[str, object], ...]:
     """Return gateseal's hook that installs the project's packages, if tools need it.
 
     It runs in each stage of a tool of this kind, and picks the package
-    manager from the lockfile. Without such a tool there is no hook, so no
-    other configuration changes.
+    manager from the lockfile. A generate command becomes the hook's
+    arguments, so it runs after the install and before every tool of this
+    kind, in the same stages. Without such a tool there is no hook, and
+    without generate no arguments, so no other configuration changes.
     """
     found = _project_tools(tools)
     if not found:
         return ()
     stages = frozenset[Stage]().union(*(tool.definition.stages for tool in found))
-    return (
-        {
-            "id": NODE_PACKAGES_HOOK,
-            "stages": list(
-                dict.fromkeys(HOOK_STAGES[stage] for stage in Stage if stage in stages)
-            ),
-        },
-    )
+    entry: dict[str, object] = {
+        "id": NODE_PACKAGES_HOOK,
+        "stages": list(
+            dict.fromkeys(HOOK_STAGES[stage] for stage in Stage if stage in stages)
+        ),
+    }
+    if generate:
+        entry["args"] = list(generate)
+    return (entry,)
