@@ -7,6 +7,19 @@ change the manifest, policy or lock format, and its entry says how to move.
 
 ## [Unreleased]
 
+### Changed
+
+- The generated CI file is shorter. Only the step after the checkout is a
+  bash script, which checks the machine, downloads uv and mise, and installs
+  gateseal.
+  Each later step runs one command: `gateseal fetch`, then `gateseal gate`.
+  In a GitHub Actions or Azure Pipelines job, `gateseal gate` without
+  revision flags reads the commits from the job's event, and checks the same
+  files and commits as before. For an event that it does not handle, it stops
+  with `unsupported_event`, exit code 2, and a message that names the event.
+  In a CI job, `gateseal fetch` installs pre-commit first. In the generated
+  job, each command keeps its home folder in the job's temporary folder.
+
 ### Fixed
 
 - The bundled `secrets` capability no longer reports a dependency's version

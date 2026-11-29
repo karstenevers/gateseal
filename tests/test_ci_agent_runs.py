@@ -1,6 +1,6 @@
 """Each provider's job, run twice on one agent that keeps its home folder.
 
-The bash steps of the generated file run as the provider's agent runs them,
+The steps of the generated file run in bash as the provider's agent runs them,
 with its variables, its expansions and its way of extending PATH, for a manual
 run, which checks every file. Each run gets a fresh temporary folder, as a
 self-hosted agent gives each job. The agent's
@@ -49,40 +49,34 @@ NETWORK = (
 )
 """The proxy and certificate variables that an agent's administrator sets."""
 
-AZURE_MACRO = re.compile(r"\$\(([^)]+)\)")
 GITHUB_EXPRESSION = re.compile(r"\$\{\{\s*(.*?)\s*\}\}")
 PREPEND = "##vso[task.prependpath]"
 GLOBAL = "git config --global --list"
 
 
-def bash_steps(steps, key, expand):
-    """Return each bash step's script and its environment, expanded."""
+def bash_steps(steps, keys, expand):
+    """Return each script step's script and its environment, expanded."""
     return [
         (
             step[key],
             {name: expand(str(value)) for name, value in step.get("env", {}).items()},
         )
         for step in steps
+        for key in keys
         if key in step
     ]
 
 
-def azure_steps(document, head):
-    variables = {"Build.Reason": "Manual", "Build.SourceVersion": head}
+def azure_steps(document):
     [job] = document["jobs"]
-    return bash_steps(
-        job["steps"],
-        "bash",
-        lambda value: AZURE_MACRO.sub(lambda m: variables.get(m[1], m[0]), value),
-    )
+    return bash_steps(job["steps"], ("bash", "script"), lambda value: value)
 
 
-def github_steps(document, head):
-    context = {"github.event_name": "workflow_dispatch", "github.sha": head}
+def github_steps(document):
     return bash_steps(
         document["jobs"]["gateseal"]["steps"],
-        "run",
-        lambda value: GITHUB_EXPRESSION.sub(lambda m: context.get(m[1], ""), value),
+        ("run",),
+        lambda value: GITHUB_EXPRESSION.sub("", value),
     )
 
 
@@ -102,30 +96,35 @@ def github_path(output, path_file):
 
 @dataclass(frozen=True)
 class Agent:
-    """How one provider's agent runs the bash steps of a job."""
+    """How one provider's agent runs the script steps of a job."""
 
     temporary: str
-    running: tuple[str, str]
-    steps: Callable[[dict, str], list[tuple[str, dict[str, str]]]]
+    variables: dict[str, str]
+    steps: Callable[[dict], list[tuple[str, dict[str, str]]]]
     added: Callable[[str, Path], list[str]]
 
 
 AGENTS = {
     "azure": Agent(
-        "AGENT_TEMPDIRECTORY", ("TF_BUILD", "True"), azure_steps, azure_path
+        "AGENT_TEMPDIRECTORY",
+        {"TF_BUILD": "True", "BUILD_REASON": "Manual"},
+        azure_steps,
+        azure_path,
     ),
     "github": Agent(
-        "RUNNER_TEMP", ("GITHUB_ACTIONS", "true"), github_steps, github_path
+        "RUNNER_TEMP",
+        {"GITHUB_ACTIONS": "true", "GITHUB_EVENT_NAME": "workflow_dispatch"},
+        github_steps,
+        github_path,
     ),
 }
 
 
 def commit_ci_files(installed, consumer, provider):
-    """Configure consumer for provider, commit its files, and return its commit."""
+    """Configure consumer for provider and commit its files."""
     installed.cli(consumer, "configure", "--capability", "hygiene", "--ci", provider)
     success(["git", "add", *TRACKED, PROVIDERS[provider].path], consumer)
     success(["git", "commit", "--no-verify", "-q", "-m", "Adopt gateseal"], consumer)
-    return success(["git", "rev-parse", "HEAD"], consumer).stdout.strip()
 
 
 def agent_home(directory, origin):
@@ -188,7 +187,7 @@ def run_job(agent, steps, root, home, temporary):
             "LANG": "C.UTF-8",
             agent.temporary: str(temporary),
             "GITHUB_PATH": str(path_file),
-            agent.running[0]: agent.running[1],
+            **agent.variables,
             **env,
         }
         ran = process(
@@ -205,10 +204,10 @@ def run_job(agent, steps, root, home, temporary):
 def test_two_runs_leave_the_agents_home_and_global_git_configuration(
     provider, installed, consumer, gateseal_origin, tmp_path
 ):
-    head = commit_ci_files(installed, consumer, provider)
+    commit_ci_files(installed, consumer, provider)
     document = yaml.safe_load((consumer / PROVIDERS[provider].path).read_bytes())
     agent = AGENTS[provider]
-    steps = agent.steps(document, head)
+    steps = agent.steps(document)
     assert len(steps) == 3
     home = agent_home(tmp_path, gateseal_origin)
     before = state(home)

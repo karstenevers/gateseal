@@ -22,7 +22,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Set up the locked gateseal, pre-commit and the policy
+      - name: Set up the locked gateseal and the policy
         shell: bash
         env:
           GATESEAL_POLICY_TOKEN: ${{ secrets.GATESEAL_POLICY_TOKEN || github.token }}
@@ -59,8 +59,8 @@ jobs:
           agent_global=${GIT_CONFIG_GLOBAL:-}
           export HOME="$RUNNER_TEMP/gateseal-home"
           unset XDG_CONFIG_HOME XDG_CACHE_HOME XDG_DATA_HOME XDG_STATE_HOME
-          unset GIT_CONFIG_GLOBAL GIT_TEMPLATE_DIR PRE_COMMIT_HOME SKIP
-          unset UV_CACHE_DIR UV_PYTHON_CACHE_DIR UV_PYTHON_INSTALL_DIR UV_CONFIG_FILE
+          unset GIT_CONFIG_GLOBAL GIT_TEMPLATE_DIR PRE_COMMIT_HOME SKIP UV_CACHE_DIR
+          unset UV_PYTHON_CACHE_DIR UV_PYTHON_INSTALL_DIR UV_CONFIG_FILE
           unset UV_PROJECT_ENVIRONMENT PIP_CACHE_DIR VIRTUALENV_OVERRIDE_APP_DATA
           for name in ${!MISE_@}; do
             unset "$name"
@@ -85,57 +85,12 @@ jobs:
           chmod 0755 "$tools/uv" "$tools/mise"
           export PATH="$tools:$PATH"
           echo "$tools" >> "$GITHUB_PATH"
-          command="$RUNNER_TEMP/gateseal-command"
-          uv venv --no-config --managed-python --python "$GATESEAL_PYTHON" "$command"
-          uv pip install --no-config --python "$command/bin/python" \
+          UV_TOOL_DIR="$RUNNER_TEMP/gateseal-command" UV_TOOL_BIN_DIR="$tools" \
+            uv tool install --no-config --managed-python --python "$GATESEAL_PYTHON" \
             "gateseal @ git+$GATESEAL_REPOSITORY@$GATESEAL_COMMIT"
-          GIT_CONFIG_GLOBAL="$HOME/.gitconfig-setup" GIT_CONFIG_NOSYSTEM=1 \
-            GIT_CONFIG_COUNT=0 GIT_CONFIG_PARAMETERS= \
-            "$command/bin/gateseal" setup
-          "$command/bin/gateseal" check
+          gateseal check
       - name: Download the locked tools and hook environments
         if: ${{ !github.event.deleted }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          export HOME="$RUNNER_TEMP/gateseal-home"
-          unset XDG_CONFIG_HOME XDG_CACHE_HOME XDG_DATA_HOME XDG_STATE_HOME
-          unset GIT_CONFIG_GLOBAL GIT_TEMPLATE_DIR PRE_COMMIT_HOME SKIP
-          unset UV_CACHE_DIR UV_PYTHON_CACHE_DIR UV_PYTHON_INSTALL_DIR UV_CONFIG_FILE
-          unset UV_PROJECT_ENVIRONMENT PIP_CACHE_DIR VIRTUALENV_OVERRIDE_APP_DATA
-          for name in ${!MISE_@}; do
-            unset "$name"
-          done
-          export MISE_SYSTEM_DATA_DIR="$HOME/mise-system"
-          "$RUNNER_TEMP/gateseal-command/bin/gateseal" fetch
+        run: gateseal fetch
       - name: Run the gateseal gate
-        shell: bash
-        env:
-          GATESEAL_EVENT: ${{ github.event_name }}
-          GATESEAL_HEAD: ${{ github.sha }}
-          GATESEAL_PR_BASE: ${{ github.event.pull_request.base.sha }}
-          GATESEAL_GROUP_BASE: ${{ github.event.merge_group.base_sha }}
-          GATESEAL_PUSH_BEFORE: ${{ github.event.before }}
-          GATESEAL_PUSH_AFTER: ${{ github.event.after }}
-        run: |
-          set -euo pipefail
-          export HOME="$RUNNER_TEMP/gateseal-home"
-          unset XDG_CONFIG_HOME XDG_CACHE_HOME XDG_DATA_HOME XDG_STATE_HOME
-          unset GIT_CONFIG_GLOBAL GIT_TEMPLATE_DIR PRE_COMMIT_HOME SKIP
-          unset UV_CACHE_DIR UV_PYTHON_CACHE_DIR UV_PYTHON_INSTALL_DIR UV_CONFIG_FILE
-          unset UV_PROJECT_ENVIRONMENT PIP_CACHE_DIR VIRTUALENV_OVERRIDE_APP_DATA
-          for name in ${!MISE_@}; do
-            unset "$name"
-          done
-          export MISE_SYSTEM_DATA_DIR="$HOME/mise-system"
-          case "$GATESEAL_EVENT" in
-            pull_request) set -- --base "$GATESEAL_PR_BASE" --head "$GATESEAL_HEAD" ;;
-            merge_group) set -- --base "$GATESEAL_GROUP_BASE" --head "$GATESEAL_HEAD" ;;
-            push) set -- --before "$GATESEAL_PUSH_BEFORE" --after "$GATESEAL_PUSH_AFTER" ;;
-            schedule|workflow_dispatch) set -- ;;
-            *)
-              echo "gateseal: this workflow does not handle $GATESEAL_EVENT events." >&2
-              exit 2
-              ;;
-          esac
-          "$RUNNER_TEMP/gateseal-command/bin/gateseal" gate "$@"
+        run: gateseal gate

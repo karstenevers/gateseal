@@ -60,7 +60,7 @@ jobs:
 ```
 
 - Your workflow decides when the gate runs, the order of the jobs, path filters and concurrency.
-- The gate handles branch pushes, pull requests, merge groups, schedules and manual runs. For other events it stops with exit code 2. Limit the job to these events with an `if:` condition, and leave out tag pushes, such as with `github.ref_type == 'branch'` for a push.
+- The gate handles branch pushes, pull requests, merge groups, schedules and manual runs. For other events `gateseal gate` stops with exit code 2 and names the event. Limit the job to these events with an `if:` condition, and leave out tag pushes, such as with `github.ref_type == 'branch'` for a push.
 - The check name is your job's name, a slash, and `gateseal`, such as `gateseal / gateseal`. Require that name in the branch rules.
 - gateseal does not check your workflow. If no job calls the file, no gate runs.
 

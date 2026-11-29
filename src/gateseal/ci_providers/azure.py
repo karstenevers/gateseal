@@ -18,17 +18,19 @@ from collections.abc import Mapping
 from pathlib import Path
 from urllib.parse import unquote
 
+from gateseal.ci import Merge, Push, Revisions
 from gateseal.ci_providers.model import (
     FETCH,
     GENERATED,
     IMAGE,
     SCHEDULE,
+    Event,
     GateJob,
+    Reader,
     Triggers,
-    fetch,
     flow,
-    job_home,
     prepare,
+    read_event,
     scoped_helper,
     script,
 )
@@ -39,30 +41,29 @@ PIPELINE = "azure-pipelines-gateseal.yml"
 
 AZURE_REPOS = "https://dev.azure.com/"
 
-PREPARE = prepare("$AGENT_TEMPDIRECTORY", 'echo "##vso[task.prependpath]$tools"')
+TEMPORARY = "AGENT_TEMPDIRECTORY"
 
-GATE = (
-    "set -euo pipefail\n"
-    + job_home("$AGENT_TEMPDIRECTORY")
-    + """\
-gateseal="$AGENT_TEMPDIRECTORY/gateseal-command/bin/gateseal"
-case "$GATESEAL_REASON" in
-  PullRequest) "$gateseal" gate --merge "$GATESEAL_HEAD" ;;
-  IndividualCI|BatchedCI) "$gateseal" gate --after "$GATESEAL_HEAD" ;;
-  Schedule|Manual) "$gateseal" gate ;;
-  *)
-    echo "gateseal: this pipeline does not handle $GATESEAL_REASON builds." >&2
-    exit 2
-    ;;
-esac
-"""
-)
-"""The gate step. It uses no array, so that a Bash older than 4.4 runs it too."""
+PREPARE = prepare(TEMPORARY, 'echo "##vso[task.prependpath]$tools"')
 
-GATE_ENV = {
-    "GATESEAL_REASON": "$(Build.Reason)",
-    "GATESEAL_HEAD": "$(Build.SourceVersion)",
+
+def _source(event: Event) -> str:
+    return event.variable("BUILD_SOURCEVERSION")
+
+
+EVENTS: dict[str, Reader] = {
+    "PullRequest": lambda event: Merge(_source(event)),
+    "IndividualCI": lambda event: Push(None, _source(event)),
+    "BatchedCI": lambda event: Push(None, _source(event)),
+    "Schedule": lambda event: None,
+    "Manual": lambda event: None,
 }
+"""The commits that the gate checks for each reason that starts a build."""
+
+
+def revisions(environment: Mapping[str, str]) -> Revisions:
+    """Return the commits of the build reason that runs this job."""
+    return read_event("Azure Pipelines", "BUILD_REASON", EVENTS, environment)
+
 
 RUNNING = ("TF_BUILD", "True")
 
@@ -104,7 +105,7 @@ def quote(text: str) -> str:
 def publish_summary(markdown: str, environment: Mapping[str, str]) -> str:
     """Write markdown to the agent's temporary directory, and return the command
     that uploads it as a summary of the run, or "" when the agent names none."""
-    directory = environment.get("AGENT_TEMPDIRECTORY")
+    directory = environment.get(TEMPORARY)
     if not directory:
         return ""
     path = Path(directory) / "gateseal-summary.md"
@@ -202,9 +203,15 @@ def pipeline(job: GateJob) -> bytes:
         "        clean: true",
         "        fetchDepth: 0",
         "        persistCredentials: false",
-        *_step("Set up the locked gateseal, pre-commit and the policy", env, PREPARE),
-        *_step(FETCH, {}, fetch("$AGENT_TEMPDIRECTORY")),
-        *_step("Run the gateseal gate", GATE_ENV, GATE),
+        "      - bash: |",
+        *script(PREPARE, "          "),
+        "        displayName: Set up the locked gateseal and the policy",
+        "        env:",
+        *(f"          {key}: {value}" for key, value in env.items()),
+        "      - script: gateseal fetch",
+        f"        displayName: {FETCH}",
+        "      - script: gateseal gate",
+        "        displayName: Run the gateseal gate",
     ]
     return ("\n".join(lines) + "\n").encode()
 
@@ -243,14 +250,4 @@ def _pool(runner: tuple[str, ...]) -> list[str]:
         f"      name: {json.dumps(name)}",
         "      demands:",
         *(f"        - {demand}" for demand in DEMANDS),
-    ]
-
-
-def _step(name: str, env: dict[str, str], lines: str) -> list[str]:
-    return [
-        "      - bash: |",
-        *script(lines, "          "),
-        f"        displayName: {name}",
-        *(["        env:"] if env else []),
-        *(f"          {key}: {value}" for key, value in env.items()),
     ]

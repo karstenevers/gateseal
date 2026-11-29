@@ -8,6 +8,7 @@ real install runs in no test.
 
 import json
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -350,3 +351,9 @@ def test_the_repository_declares_a_hook_without_stages_that_stops_later_hooks():
         "always_run": True,
         "fail_fast": True,
     }
+
+
+def test_the_hook_starts_without_unix_file_locks():
+    """Windows has no fcntl, and the hook runs in every Node project's commit."""
+    blocked = "import sys; sys.modules['fcntl'] = None; import gateseal.node_packages"
+    subprocess.run([sys.executable, "-c", blocked], check=True)

@@ -41,8 +41,8 @@ jobs:
           agent_global=${GIT_CONFIG_GLOBAL:-}
           export HOME="$AGENT_TEMPDIRECTORY/gateseal-home"
           unset XDG_CONFIG_HOME XDG_CACHE_HOME XDG_DATA_HOME XDG_STATE_HOME
-          unset GIT_CONFIG_GLOBAL GIT_TEMPLATE_DIR PRE_COMMIT_HOME SKIP
-          unset UV_CACHE_DIR UV_PYTHON_CACHE_DIR UV_PYTHON_INSTALL_DIR UV_CONFIG_FILE
+          unset GIT_CONFIG_GLOBAL GIT_TEMPLATE_DIR PRE_COMMIT_HOME SKIP UV_CACHE_DIR
+          unset UV_PYTHON_CACHE_DIR UV_PYTHON_INSTALL_DIR UV_CONFIG_FILE
           unset UV_PROJECT_ENVIRONMENT PIP_CACHE_DIR VIRTUALENV_OVERRIDE_APP_DATA
           for name in ${!MISE_@}; do
             unset "$name"
@@ -67,15 +67,11 @@ jobs:
           chmod 0755 "$tools/uv" "$tools/mise"
           export PATH="$tools:$PATH"
           echo "##vso[task.prependpath]$tools"
-          command="$AGENT_TEMPDIRECTORY/gateseal-command"
-          uv venv --no-config --managed-python --python "$GATESEAL_PYTHON" "$command"
-          uv pip install --no-config --python "$command/bin/python" \
+          UV_TOOL_DIR="$AGENT_TEMPDIRECTORY/gateseal-command" UV_TOOL_BIN_DIR="$tools" \
+            uv tool install --no-config --managed-python --python "$GATESEAL_PYTHON" \
             "gateseal @ git+$GATESEAL_REPOSITORY@$GATESEAL_COMMIT"
-          GIT_CONFIG_GLOBAL="$HOME/.gitconfig-setup" GIT_CONFIG_NOSYSTEM=1 \
-            GIT_CONFIG_COUNT=0 GIT_CONFIG_PARAMETERS= \
-            "$command/bin/gateseal" setup
-          "$command/bin/gateseal" check
-        displayName: Set up the locked gateseal, pre-commit and the policy
+          gateseal check
+        displayName: Set up the locked gateseal and the policy
         env:
           GATESEAL_POLICY_TOKEN: $(GATESEAL_POLICY_TOKEN)
           GATESEAL_JOB_TOKEN: $(System.AccessToken)
@@ -93,41 +89,7 @@ jobs:
           GATESEAL_PYTHON: "~=3.14.10"
           GATESEAL_REPOSITORY: "https://github.com/karstenevers/gateseal"
           GATESEAL_COMMIT: "5ea1000000000000000000000000000000000000"
-      - bash: |
-          set -euo pipefail
-          export HOME="$AGENT_TEMPDIRECTORY/gateseal-home"
-          unset XDG_CONFIG_HOME XDG_CACHE_HOME XDG_DATA_HOME XDG_STATE_HOME
-          unset GIT_CONFIG_GLOBAL GIT_TEMPLATE_DIR PRE_COMMIT_HOME SKIP
-          unset UV_CACHE_DIR UV_PYTHON_CACHE_DIR UV_PYTHON_INSTALL_DIR UV_CONFIG_FILE
-          unset UV_PROJECT_ENVIRONMENT PIP_CACHE_DIR VIRTUALENV_OVERRIDE_APP_DATA
-          for name in ${!MISE_@}; do
-            unset "$name"
-          done
-          export MISE_SYSTEM_DATA_DIR="$HOME/mise-system"
-          "$AGENT_TEMPDIRECTORY/gateseal-command/bin/gateseal" fetch
+      - script: gateseal fetch
         displayName: Download the locked tools and hook environments
-      - bash: |
-          set -euo pipefail
-          export HOME="$AGENT_TEMPDIRECTORY/gateseal-home"
-          unset XDG_CONFIG_HOME XDG_CACHE_HOME XDG_DATA_HOME XDG_STATE_HOME
-          unset GIT_CONFIG_GLOBAL GIT_TEMPLATE_DIR PRE_COMMIT_HOME SKIP
-          unset UV_CACHE_DIR UV_PYTHON_CACHE_DIR UV_PYTHON_INSTALL_DIR UV_CONFIG_FILE
-          unset UV_PROJECT_ENVIRONMENT PIP_CACHE_DIR VIRTUALENV_OVERRIDE_APP_DATA
-          for name in ${!MISE_@}; do
-            unset "$name"
-          done
-          export MISE_SYSTEM_DATA_DIR="$HOME/mise-system"
-          gateseal="$AGENT_TEMPDIRECTORY/gateseal-command/bin/gateseal"
-          case "$GATESEAL_REASON" in
-            PullRequest) "$gateseal" gate --merge "$GATESEAL_HEAD" ;;
-            IndividualCI|BatchedCI) "$gateseal" gate --after "$GATESEAL_HEAD" ;;
-            Schedule|Manual) "$gateseal" gate ;;
-            *)
-              echo "gateseal: this pipeline does not handle $GATESEAL_REASON builds." >&2
-              exit 2
-              ;;
-          esac
+      - script: gateseal gate
         displayName: Run the gateseal gate
-        env:
-          GATESEAL_REASON: $(Build.Reason)
-          GATESEAL_HEAD: $(Build.SourceVersion)

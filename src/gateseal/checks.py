@@ -1,8 +1,8 @@
 """Run the selected checks with pre-commit: gateseal run and the gate.
 
-Both start the pre-commit that gateseal setup installed, never one from the
-PATH, so a clone and CI run the same pre-commit. pre-commit gets the caller's
-environment, as it does at git commit.
+Both start the owned pre-commit that gateseal setup, or gateseal fetch in a
+CI job, installs, never one from the PATH, so a clone and CI run the same
+pre-commit. pre-commit gets the caller's environment, as it does at git commit.
 """
 
 import os

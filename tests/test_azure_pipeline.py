@@ -1,8 +1,4 @@
-"""The Azure Pipelines file: its triggers, its agent, and each build reason.
-
-The gate step's script runs here as the agent runs it, with a stand-in for the
-installed gateseal that prints the arguments it gets.
-"""
+"""The Azure Pipelines file: its triggers, its agent and its policy token."""
 
 from pathlib import Path
 
@@ -10,9 +6,7 @@ import pytest
 from gate_files import BRANCH, SERVED, credential, gate_file
 from gateseal.ci_providers import azure
 from gateseal.diagnostics import Annotation
-from installation import process
 
-HEAD = "a" * 40
 EXPECTED = Path(__file__).with_name("expected_azure_pipeline.yml")
 
 
@@ -41,8 +35,8 @@ def test_one_job_runs_on_the_hosted_linux_image_with_a_time_limit():
     assert [next(iter(step)) for step in job["steps"]] == [
         "checkout",
         "bash",
-        "bash",
-        "bash",
+        "script",
+        "script",
     ]
     assert job["steps"][0]["checkout"] == "self"
 
@@ -51,67 +45,6 @@ def test_preparation_puts_its_tools_on_the_path_of_later_steps():
     script = gate_file("azure").prepare.script
     assert 'echo "##vso[task.prependpath]$tools"' in script.splitlines()
     assert 'tools="$AGENT_TEMPDIRECTORY/gateseal-tools"' in script.splitlines()
-
-
-def test_the_gate_reads_the_build_from_predefined_variables():
-    assert gate_file("azure").gate.env == {
-        "GATESEAL_REASON": "$(Build.Reason)",
-        "GATESEAL_HEAD": "$(Build.SourceVersion)",
-    }
-
-
-def gate(reason, directory):
-    """Run the gate step for a build of reason, and return what gateseal got."""
-    command = directory / "gateseal-command" / "bin" / "gateseal"
-    command.parent.mkdir(parents=True)
-    command.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\n')
-    command.chmod(0o755)
-    environment = {
-        "PATH": "/usr/bin:/bin",
-        "AGENT_TEMPDIRECTORY": str(directory),
-        "GATESEAL_REASON": reason,
-        "GATESEAL_HEAD": HEAD,
-    }
-    ran = process(
-        ["bash", "-c", gate_file("azure").gate.script], directory, environment
-    )
-    return ran.returncode, ran.stdout.split(), ran.stderr
-
-
-@pytest.mark.parametrize(
-    "reason,arguments",
-    [
-        ("PullRequest", ["gate", "--merge", HEAD]),
-        ("IndividualCI", ["gate", "--after", HEAD]),
-        ("BatchedCI", ["gate", "--after", HEAD]),
-        ("Schedule", ["gate"]),
-        ("Manual", ["gate"]),
-    ],
-)
-def test_each_build_reason_names_its_scope(reason, arguments, tmp_path):
-    assert gate(reason, tmp_path) == (0, arguments, "")
-
-
-@pytest.mark.parametrize("reason", ["BuildCompletion", "ResourceTrigger", ""])
-def test_a_build_reason_without_a_scope_stops_before_the_gate(reason, tmp_path):
-    code, ran, error = gate(reason, tmp_path)
-    assert (code, ran) == (2, [])
-    assert error == f"gateseal: this pipeline does not handle {reason} builds.\n"
-
-
-def test_a_failed_gate_fails_the_step(tmp_path):
-    command = tmp_path / "gateseal-command" / "bin" / "gateseal"
-    command.parent.mkdir(parents=True)
-    command.write_text("#!/bin/sh\nexit 1\n")
-    command.chmod(0o755)
-    environment = {
-        "PATH": "/usr/bin:/bin",
-        "AGENT_TEMPDIRECTORY": str(tmp_path),
-        "GATESEAL_REASON": "Manual",
-        "GATESEAL_HEAD": HEAD,
-    }
-    script = gate_file("azure").gate.script
-    assert process(["bash", "-c", script], tmp_path, environment).returncode == 1
 
 
 @pytest.mark.parametrize(

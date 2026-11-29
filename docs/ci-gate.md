@@ -9,9 +9,11 @@ Each run uses a hosted `ubuntu-24.04` machine or a [machine of your own](#machin
 1. Check out the repository with its full history.
 2. Check the machine. Download uv and mise, and check their SHA-256.
 3. Install the gateseal release that the Lock (`gateseal.lock`) pins, and check the generated files against the Lock.
-4. Download each selected release binary, such as Betterleaks, and build the hook environments. A download that fails stops the job here, [before any check](#a-failed-download).
-5. Run the selected hooks and repository hooks on the files that the event changed. This includes each hook that runs at `git push`.
-6. Scan the event's commits with each tool that can scan history, such as Betterleaks.
+4. Run `gateseal fetch`. It installs pre-commit, downloads each selected release binary, such as Betterleaks, and builds the hook environments. A download that fails stops the job here, [before any check](#a-failed-download).
+5. Run `gateseal gate`. It runs the selected hooks and repository hooks on the files that the event changed. This includes each hook that runs at `git push`.
+6. The gate then scans the event's commits with each tool that can scan history, such as Betterleaks.
+
+Steps 2 and 3 are a short bash script. Each later step runs one `gateseal` command. In a CI job, `gateseal gate` reads the event from the provider's variables. For an event that it does not handle, it stops with exit code 2 and names the event.
 
 A dependency audit, such as [`python-audit`](built-in-tools.md), asks a vulnerability service about each locked package. The service gives live data. So a new advisory can fail a run, such as the weekly run, without any commit.
 

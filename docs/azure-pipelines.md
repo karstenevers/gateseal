@@ -88,7 +88,7 @@ resources:
 ```
 
 - Your pipeline decides when the gate runs, the order of the jobs, path filters and variable groups. You need no second pipeline and no second build validation policy.
-- The gate handles pull request, push, scheduled and manual builds. For other builds it stops with exit code 2. Limit the job to these builds with a condition.
+- The gate handles pull request, push, scheduled and manual builds. For other builds `gateseal gate` stops with exit code 2 and names the build reason. Limit the job to these builds with a condition.
 - gateseal does not check your pipeline. If it does not include the file, no gate runs.
 - If a pipeline of its own already runs `azure-pipelines-gateseal.yml`, disable or delete that pipeline, and point the build validation policy to your pipeline.
 

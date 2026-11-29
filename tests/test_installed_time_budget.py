@@ -10,6 +10,7 @@ import re
 
 import pytest
 from conftest import BUNDLED_MINIMUM, on_machine
+from gate_runs import AZURE, GITHUB
 from installation import clone, process, success
 from team_policy import URL, environment, git, publish
 
@@ -144,19 +145,19 @@ def test_a_gate_past_its_budget_warns_and_keeps_its_result(
 
 
 @pytest.mark.parametrize(
-    "variable,value,command",
+    "variables,command",
     [
-        ("GITHUB_ACTIONS", "true", "::warning title=gateseal::"),
-        ("TF_BUILD", "True", "##vso[task.logissue type=warning]"),
+        (GITHUB, "::warning title=gateseal::"),
+        (AZURE, "##vso[task.logissue type=warning]"),
     ],
     ids=["github actions", "azure pipelines"],
 )
 def test_in_ci_the_warning_is_the_providers_command(
-    installed, team, slow, variable, value, command
+    installed, team, slow, variables, command
 ):
     (slow / "notes.txt").write_text("ready\n")
     success(["git", "add", "notes.txt"], slow)
-    shown = gate_text(installed, slow, dict(team, **{variable: value}))
+    shown = gate_text(installed, slow, team | variables)
     assert shown.returncode == 0, shown.stdout + shown.stderr
     lines = shown.stdout.splitlines()
     [warning] = [line for line in lines if line.startswith(command)]

@@ -11,7 +11,7 @@ import json
 
 import pytest
 from conftest import PIN
-from gate_files import SERVED, credential, gate_file, job, manifest
+from gate_files import SERVED, Step, credential, gate_file, job, manifest
 from gateseal.ci_providers import PROVIDERS
 from gateseal.ci_providers.model import MISE_SHA256, MISE_URL, UV_SHA256, UV_URL
 from gateseal.cli import main
@@ -21,12 +21,9 @@ from installation import clone, process
 
 EACH = pytest.mark.parametrize("provider", sorted(PROVIDERS))
 
-TEMPORARY = {"azure": "AGENT_TEMPDIRECTORY", "github": "RUNNER_TEMP"}
-EVENT = {"azure": "GATESEAL_REASON", "github": "GATESEAL_EVENT"}
 
-
-def test_every_provider_has_a_policy_url_and_its_variables():
-    assert set(SERVED) == set(TEMPORARY) == set(EVENT) == set(PROVIDERS)
+def test_every_provider_has_a_policy_url():
+    assert set(SERVED) == set(PROVIDERS)
 
 
 @EACH
@@ -60,10 +57,8 @@ def test_preparation_checks_each_download_before_it_runs_one(provider):
         checked = f'echo "$GATESEAL_{tool}_SHA256  $tools/{name}" | sha256sum --check -'
         assert script.index(f'"$GATESEAL_{tool}_URL"') < script.index(checked)
         assert script.index(checked) < script.index("chmod 0755")
-    assert script.splitlines()[-2:] == [
-        '  "$command/bin/gateseal" setup',
-        '"$command/bin/gateseal" check',
-    ]
+    assert 'UV_TOOL_BIN_DIR="$tools"' in script
+    assert script.splitlines()[-1] == "gateseal check"
     assert '"gateseal @ git+$GATESEAL_REPOSITORY@$GATESEAL_COMMIT"' in script
 
 
@@ -73,41 +68,29 @@ def step_names(provider):
 
 
 @EACH
-def test_every_download_is_a_step_of_its_own_before_the_gate(provider):
+def test_after_the_preparation_each_step_runs_one_gateseal_command(provider):
     file = gate_file(provider)
     assert step_names(provider)[2:] == [
         "Download the locked tools and hook environments",
         "Run the gateseal gate",
     ]
-    assert file.fetch.script.splitlines()[-1] == (
-        f'"${TEMPORARY[provider]}/gateseal-command/bin/gateseal" fetch'
+    assert (file.fetch, file.gate) == (
+        Step("gateseal fetch", {}),
+        Step("gateseal gate", {}),
     )
-    assert file.fetch.env == {}
-
-
-@EACH
-def test_the_fetch_installs_into_the_home_that_the_gate_reads(provider):
-    file = gate_file(provider)
-    moved = file.fetch.script.splitlines()[:-1]
-    assert moved[:2] == [
-        "set -euo pipefail",
-        f'export HOME="${TEMPORARY[provider]}/gateseal-home"',
-    ]
-    assert file.gate.script.splitlines()[: len(moved)] == moved
 
 
 @EACH
 def test_a_fetch_that_fails_ends_its_step(provider, tmp_path):
-    command = tmp_path / "gateseal-command" / "bin" / "gateseal"
-    command.parent.mkdir(parents=True)
-    command.write_text('#!/bin/sh\necho "$1 from $HOME"\nexit 4\n')
+    command = tmp_path / "tools" / "gateseal"
+    command.parent.mkdir()
+    command.write_text('#!/bin/sh\necho "$1"\nexit 4\n')
     command.chmod(0o755)
-    environment = {"PATH": "/usr/bin:/bin", TEMPORARY[provider]: str(tmp_path)}
+    environment = {"PATH": f"{command.parent}:/usr/bin:/bin"}
     ran = process(
         ["bash", "-c", gate_file(provider).fetch.script], tmp_path, environment
     )
-    assert ran.returncode == 4
-    assert ran.stdout == f"fetch from {tmp_path}/gateseal-home\n"
+    assert (ran.returncode, ran.stdout) == (4, "fetch\n")
 
 
 @EACH
@@ -170,19 +153,6 @@ def test_the_token_goes_to_the_policy_repository_and_no_other(provider, tmp_path
         SERVED[provider].replace("gateseal-policy", "gateseal-policy-2"),
     ):
         assert credential(step, sibling, tokens, tmp_path) is None
-
-
-@EACH
-def test_an_event_the_file_does_not_handle_exits_2(provider, tmp_path):
-    step = gate_file(provider).gate
-    environment = {
-        "PATH": "/usr/bin:/bin",
-        TEMPORARY[provider]: str(tmp_path),
-        EVENT[provider]: "SomethingNew",
-    }
-    ran = process(["bash", "-c", step.script], tmp_path, environment)
-    assert ran.returncode == 2
-    assert "gateseal: " in ran.stderr and "SomethingNew" in ran.stderr
 
 
 def configure(root, *arguments):

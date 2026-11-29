@@ -1,7 +1,8 @@
 import argparse
+import contextlib
 import os
 import sys
-from collections.abc import Mapping
+from collections.abc import Generator, Mapping
 from datetime import date
 from pathlib import Path
 from typing import Any, NoReturn, cast
@@ -19,6 +20,7 @@ from gateseal import (
 )
 from gateseal.ci_providers import PROVIDERS, Provider
 from gateseal.diagnostics import Annotation, GatesealError, Result, redact
+from gateseal.environments import JOB_HOME, job_environment
 from gateseal.paths import resolved
 from gateseal.worktree import (
     Worktree,
@@ -138,6 +140,11 @@ def _parser() -> Parser:
                 ),
             )
         elif command == "gate":
+            child.description = (
+                "Run the ci stage's checks and history scans. Without revision "
+                "flags, a GitHub Actions or Azure Pipelines job checks the "
+                "commits of its event, and any other run checks every file."
+            )
             for flag, about in GATE_SCOPES.items():
                 child.add_argument(flag, help=about)
         elif command == "upgrade":
@@ -195,7 +202,8 @@ GATE_SCOPES = {
     "--after": "Commit a push left its ref at",
 }
 """gate's revision flags, in groups: --base and --head, or --merge, or --after
-with the --before that the event names."""
+with the --before that the event names. In a CI job, no flag reads the
+event."""
 
 
 def _name(arguments: argparse.Namespace) -> str | None:
@@ -205,7 +213,7 @@ def _name(arguments: argparse.Namespace) -> str | None:
     return f"{command} {action}" if action else command
 
 
-def _operation(arguments: argparse.Namespace, in_ci: bool) -> Result:
+def _operation(arguments: argparse.Namespace, provider: Provider | None) -> Result:
     command = cast(str | None, arguments.command) or "status"
     if command == "policy":
         return _policy(arguments)
@@ -219,7 +227,7 @@ def _operation(arguments: argparse.Namespace, in_ci: bool) -> Result:
         return _upgrade(worktree, arguments)
     if command == "status":
         return health.status(worktree)
-    return _locked(command, worktree, arguments, in_ci)
+    return _locked(command, worktree, arguments, provider)
 
 
 def _configure(worktree: Worktree, arguments: argparse.Namespace) -> Result:
@@ -248,9 +256,17 @@ def _configure(worktree: Worktree, arguments: argparse.Namespace) -> Result:
 
 
 def _locked(
-    command: str, worktree: Worktree, arguments: argparse.Namespace, in_ci: bool
+    command: str,
+    worktree: Worktree,
+    arguments: argparse.Namespace,
+    provider: Provider | None,
 ) -> Result:
-    """Run a command that needs a Lock that agrees with the tracked files."""
+    """Run a command that needs a Lock that agrees with the tracked files.
+
+    A CI job's fetch installs pre-commit first, since the job runs no setup. The
+    gate reads its event before the policy, so an unsupported event fails first.
+    """
+    revisions = _revisions(arguments, provider) if command == "gate" else None
     locked = health.load(worktree)
     if command == "check":
         notes = lock.describe(locked)
@@ -264,8 +280,11 @@ def _locked(
     if command == "run":
         return checks.run(locked)
     if command == "fetch":
+        if provider is not None:
+            setup.install_pre_commit()
         return fetch.run(locked)
-    return checks.gate(worktree, locked, _scope(worktree, arguments), in_ci)
+    scope = ci.plan(worktree, revisions)
+    return checks.gate(worktree, locked, scope, provider is not None)
 
 
 def _policy(arguments: argparse.Namespace) -> Result:
@@ -296,9 +315,19 @@ def _upgrade(worktree: Worktree, arguments: argparse.Namespace) -> Result:
     )
 
 
-def _scope(worktree: Worktree, arguments: argparse.Namespace) -> ci.Scope | None:
-    """Plan the gate's scope from at most one complete group of revision flags."""
-    given = cast(dict[str, str | None], vars(arguments))
+def _revisions(
+    arguments: argparse.Namespace, provider: Provider | None
+) -> ci.Revisions:
+    """Return the commits that the flags name, or in a CI job without flags,
+    the commits of the job's event."""
+    named = _named_revisions(cast(dict[str, str | None], vars(arguments)))
+    if named is None and provider is not None:
+        return provider.revisions(os.environ)
+    return named
+
+
+def _named_revisions(given: dict[str, str | None]) -> ci.Revisions:
+    """Return at most one complete group of revision flags, or None for none."""
     base, head, merge = given["base"], given["head"], given["merge"]
     before, after = given["before"], given["after"]
     groups = [(base, head), (merge,), (before, after)]
@@ -308,17 +337,18 @@ def _scope(worktree: Worktree, arguments: argparse.Namespace) -> ci.Scope | None
         raise GatesealError(
             "invalid_invocation",
             "Pass --base with --head, or --merge, or --after with the --before "
-            "that the event names, or none of them to check every file.",
+            "that the event names, or none of them: a CI job then checks the "
+            "commits of its event, and any other run checks every file.",
         )
     # pytestmut: off[bool.and_or] -- the check above sets both or neither
     if base is not None and head is not None:
-        return ci.change_scope(worktree, base, head)
+        return ci.Change(base, head)
     # pytestmut: on
     if merge is not None:
-        return ci.merge_scope(worktree, merge)
+        return ci.Merge(merge)
     if after is not None:
-        return ci.push_scope(worktree, before, after)
-    return ci.full_scope()
+        return ci.Push(before, after)
+    return None
 
 
 def _provider(environment: Mapping[str, str]) -> Provider | None:
@@ -328,6 +358,29 @@ def _provider(environment: Mapping[str, str]) -> Provider | None:
         if environment.get(variable) == value:
             return provider
     return None
+
+
+@contextlib.contextmanager
+def _job_environment(provider: Provider | None) -> Generator[None]:
+    """Run the block in the CI job's own environment, if the job's preparation
+    made the job's home, and restore the environment after it.
+
+    pre-commit, its hooks, uv, mise and Git that gateseal starts then get the
+    job's home, as the preparation's own commands do. A job of the team's own
+    that made no such home keeps its environment.
+    """
+    temporary = None if provider is None else os.environ.get(provider.temporary)
+    if not temporary or not (Path(temporary) / JOB_HOME).is_dir():
+        yield
+        return
+    saved = dict(os.environ)
+    os.environ.clear()
+    os.environ.update(job_environment(saved, temporary))
+    try:
+        yield
+    finally:
+        os.environ.clear()
+        os.environ.update(saved)
 
 
 def _output(
@@ -368,7 +421,8 @@ def main(argv: list[str] | None = None) -> int:
                 )
             as_json, full = bool(arguments.json), bool(arguments.verbose)
             command = _name(arguments) or "status"
-            result = _operation(arguments, provider is not None)
+            with _job_environment(provider):
+                result = _operation(arguments, provider)
         except OSError as exc:
             raise GatesealError("filesystem_error", str(exc), 4) from exc
         except KeyboardInterrupt:

@@ -134,8 +134,9 @@ def pytest_configure(config):
     keeps the developer's cache and Pythons. UV_PROJECT_ENVIRONMENT is unset,
     so uv installs each test project in its own .venv. GITHUB_ACTIONS and
     TF_BUILD are unset, so text output prints a warning as Warning: even when a
-    CI provider runs the tests. GITHUB_STEP_SUMMARY and AGENT_TEMPDIRECTORY are
-    unset too, so a test never writes the summary of the job that runs it.
+    CI provider runs the tests. GITHUB_STEP_SUMMARY and the job's folders are
+    unset too, so a test never writes the summary of the job that runs it, and
+    so is the job's event, which a test names itself.
     """
     root = config.option.basetemp or os.environ.get(
         "PYTEST_DEBUG_TEMPROOT", tempfile.gettempdir()
@@ -157,6 +158,10 @@ def pytest_configure(config):
         "TF_BUILD",
         "GITHUB_STEP_SUMMARY",
         "AGENT_TEMPDIRECTORY",
+        "RUNNER_TEMP",
+        "GITHUB_EVENT_NAME",
+        "GITHUB_EVENT_PATH",
+        "BUILD_REASON",
     ):
         os.environ.pop(name, None)
     os.environ.update(home_environment(home))

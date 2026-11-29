@@ -580,9 +580,7 @@ def test_setup_reports_a_failed_install(machine):
     code, result = gateseal("setup")
     assert (code, result["code"]) == (4, "tool_failed")
     assert message(result) == "No network\n"
-    assert result["next_steps"] == [
-        "Fix what uv reports, then run gateseal setup again."
-    ]
+    assert result["next_steps"] == ["Fix what uv reports, then run the command again."]
     assert not (machine.root / "git-template").exists()
 
 

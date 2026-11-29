@@ -4,14 +4,19 @@ Planning reads only the clone. It never fetches, since CI checks out the full
 history without persisted credentials.
 """
 
+from __future__ import annotations
+
 import re
 import subprocess
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from gateseal.diagnostics import GatesealError
 from gateseal.environments import clean_environment
 from gateseal.processes import execute
-from gateseal.worktree import Worktree
+
+if TYPE_CHECKING:
+    from gateseal.worktree import Worktree
 
 OBJECT_ID = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 """A full object ID, which no Git command can read as an option."""
@@ -38,6 +43,46 @@ class Scope:
     history: str | None
     head: str | None
     reason: str
+
+
+@dataclass(frozen=True)
+class Change:
+    """A pull request or merge group: its base and its head."""
+
+    base: str
+    head: str
+
+
+@dataclass(frozen=True)
+class Merge:
+    """The merge commit of a pull request, whose first parent is the base."""
+
+    commit: str
+
+
+@dataclass(frozen=True)
+class Push:
+    """The commit a push replaced, when the event names it, and the one it left."""
+
+    before: str | None
+    after: str
+
+
+Revisions = Change | Merge | Push | None
+"""The commits that one event names, or None to check every file."""
+
+
+def plan(worktree: Worktree, revisions: Revisions) -> Scope | None:
+    """Return what the gate checks for revisions."""
+    match revisions:
+        case Change(base, head):
+            return change_scope(worktree, base, head)
+        case Merge(commit):
+            return merge_scope(worktree, commit)
+        case Push(before, after):
+            return push_scope(worktree, before, after)
+        case None:
+            return full_scope()
 
 
 def full_scope() -> Scope:
