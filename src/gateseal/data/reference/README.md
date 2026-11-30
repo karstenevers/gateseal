@@ -74,7 +74,9 @@ every other file.
   installs, with its integrity hash. `policy.lock` records the SHA-256 of
   each lockfile. `gateseal policy add` writes both the same way. Run lock
   after you add or remove a reviewed version by hand, and never edit
-  `policy.lock` or `locks/` by hand.
+  `policy.lock` or `locks/` by hand. A repository that adopts the policy
+  commits no npm lockfile: its Lock records the SHA-256 of each one, and the
+  first commit with a tool from npm reads the lockfile from the policy.
 - `gateseal policy check` proves offline that `policy.lock` agrees with
   `policy.toml` and the lockfiles. Run it before you commit. Configure and
   check refuse a policy that fails it.

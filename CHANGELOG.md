@@ -31,6 +31,15 @@ change the manifest, policy or lock format, and its entry says how to move.
   and run `gateseal policy lock`. The command resolves each npm lockfile
   again, so a package deep in a tree can move to a newer version. Review the
   diff before you release the policy.
+- A repository commits no npm lockfile. `gateseal configure` no longer writes
+  `.gateseal/<tool>.package-lock.json`. The record of each tool from npm in
+  `gateseal.lock` holds the SHA-256 of the tool's lockfile, which the policy
+  holds. A repository that adopts the bundled policy with every capability
+  commits 1,674 lines in place of 14,576. The first commit with a tool from
+  npm in a clone reads the lockfile from the pinned policy. It already needed
+  the npm registry. With a policy from Git, it now also fetches the policy's
+  commit with your Git, as `gateseal check` does. Later commits read nothing.
+  `gateseal upgrade` deletes the lockfiles that an earlier release wrote.
 - The generated CI file is shorter. Only the step after the checkout is a
   bash script, which checks the machine, downloads uv and mise, and installs
   gateseal.

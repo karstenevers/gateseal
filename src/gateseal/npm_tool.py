@@ -2,11 +2,12 @@
 
 A hook of a tool from npm is gateseal-npm-tool TOOL EXECUTABLE ARGS. The Lock
 in the working folder says the rest: native_artifacts.node holds the URL and
-the SHA-256 of Node's archive for each platform, components.TOOL the tool's
-package, and outputs the SHA-256 of .gateseal/TOOL.package-lock.json, npm's
-lockfile of the tool. The hook asks mise for that Node, installs the lockfile
-once into a folder of the user's cache, with no install script, and starts
-the program that the package links as EXECUTABLE on that Node with ARGS.
+the SHA-256 of Node's archive for each platform, and components.TOOL the
+tool's package and the SHA-256 of npm's lockfile of the tool. The hook asks
+mise for that Node, installs the lockfile once into a folder of the user's
+cache that the SHA-256 names, with no install script, and starts the program
+that the package links as EXECUTABLE on that Node with ARGS. A first start
+reads the lockfile from the policy that the Lock pins.
 
 The hook stops with status 127 when it cannot start the tool, so the tool's
 own exit codes keep their meaning. The pinned Node starts the program by its
@@ -16,7 +17,8 @@ gateseal's install hook and gateseal policy lock start npm and pnpm through
 the same functions, so npm reads the same settings wherever gateseal starts it.
 
 Each start of a hook loads this module, so it imports only what a start
-needs, and only from the standard library.
+needs, and only from the standard library. Only the first start of a lockfile
+imports the rest of gateseal, to read the policy.
 """
 
 from __future__ import annotations
@@ -34,11 +36,13 @@ if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
     from typing import Any
 
+    from gateseal.tools.npm_package import NpmTool
+
 LOCK = "gateseal.lock"
 """The Lock. managed_files takes the name from here."""
 
-LOCKFILE = ".gateseal/{tool}.package-lock.json"
-"""The owned output that holds npm's lockfile of a tool."""
+LOCKFILE_SHA256 = "lockfile_sha256"
+"""The field of a tool's record in the Lock that holds its lockfile's SHA-256."""
 
 NODE = "node"
 """The name of the policy's Node in mise's request and in the Lock."""
@@ -238,25 +242,33 @@ def _allowed(line: bytes) -> bool:
     return USER_SETTING.match(line) is not None
 
 
-def install(node: str, version: str, name: str, lockfile: str) -> str:
-    """Return the folder that holds the packages of lockfile, installed once.
+def install_folder(version: str, sha256: str) -> str:
+    """Return the cache folder of the lockfile with sha256 on Node version.
 
-    name says whose packages they are, and version is node's. Each Node and
-    each lockfile has its own folder in the user's cache. npm ci installs
-    into a new folder beside it, which is renamed once CHECK_INSTALL passes, so
-    no half install is used. A rename fails only when another first use took
-    the name, and that install serves.
+    Each Node and each lockfile has its own folder, and so does each version
+    of this file, which decides how the folder is filled.
     """
     cache = os.environ.get("XDG_CACHE_HOME", "")
     if not os.path.isabs(cache):
         cache = os.path.join(os.path.expanduser("~"), ".cache")
     with open(__file__, "rb") as file:
-        key = hashlib.sha256(file.read() + lockfile.encode()).hexdigest()[:16]
+        key = hashlib.sha256(file.read() + sha256.encode()).hexdigest()[:16]
     machine = f"{platform.system()}-{platform.machine()}"
-    parent = os.path.join(cache, "gateseal", "npm", machine, f"node-{version}")
-    folder = os.path.join(parent, key)
+    return os.path.join(cache, "gateseal", "npm", machine, f"node-{version}", key)
+
+
+def install(node: str, version: str, name: str, lockfile: str) -> str:
+    """Return the folder that holds the packages of lockfile, installed once.
+
+    name says whose packages they are, and version is node's. npm ci installs
+    into a new folder beside it, which is renamed once CHECK_INSTALL passes, so
+    no half install is used. A rename fails only when another first use took
+    the name, and that install serves.
+    """
+    folder = install_folder(version, hashlib.sha256(lockfile.encode()).hexdigest())
     if os.path.exists(folder):
         return folder
+    parent, key = os.path.split(folder)
     import shutil
     import tempfile
 
@@ -335,26 +347,61 @@ def _unrecorded(subject: str) -> Stopped:
     return Stopped(f"{LOCK} does not record {subject}. Run gateseal configure.")
 
 
-def tool(lock: Any, name: str, executable: str) -> tuple[str, str]:
-    """Return npm's lockfile of the tool name and the program of executable in it.
-
-    The lockfile must be the one whose SHA-256 the Lock records, whatever its
-    line ends, so the hook installs no other packages than the reviewed ones.
-    """
-    path = LOCKFILE.format(tool=name)
+def tool(lock: Any, name: str) -> tuple[str, str]:
+    """Return the SHA-256 of npm's lockfile of the tool name and its package."""
     try:
-        with open(path, encoding="utf-8", newline="") as file:
-            lockfile = file.read().replace("\r\n", "\n")
-        pinned = lock["outputs"][path]["sha256"]
-        package = f"node_modules/{lock['components'][name]['package']}"
-        program = json.loads(lockfile)["packages"][package]["bin"][executable]
+        record = lock["components"][name]
+        sha256 = record[LOCKFILE_SHA256]
+        if not isinstance(sha256, str):
+            raise TypeError
+        return sha256, record["package"]
+    except (KeyError, TypeError):
+        raise _unrecorded(f"the tool {name}") from None
+
+
+def policy_lockfile(name: str) -> str:
+    """Return npm's lockfile of the tool name from the policy that the Lock pins.
+
+    The policy loads as for gateseal check, which fetches a policy from Git
+    that the worktree has not stored and refuses a Lock that the policy does
+    not compile to. So the lockfile has the SHA-256 that the Lock records.
+    git commit -a names its own index in GIT_INDEX_FILE, which a gateseal
+    command refuses, and the policy needs no index.
+    """
+    from pathlib import Path
+    from typing import cast
+
+    from gateseal import health
+    from gateseal.diagnostics import GatesealError
+    from gateseal.worktree import locate_worktree
+
+    index = os.environ.pop("GIT_INDEX_FILE", None)
+    try:
+        locked = health.load(locate_worktree(Path.cwd()))
+    except GatesealError as error:
+        raise Stopped(f"{error}\nNext: {error.next_step}") from None
+    finally:
+        if index is not None:
+            os.environ["GIT_INDEX_FILE"] = index
+    selected = {tool.definition.name: tool for tool in locked.selection.tools}
+    return cast("NpmTool", selected[name]).tree.lockfile.decode()
+
+
+def program(folder: str, name: str, package: str, executable: str) -> str:
+    """Return the program that package links as executable in the install folder."""
+    try:
+        with open(os.path.join(folder, "package-lock.json"), "rb") as file:
+            entry = json.load(file)["packages"][f"node_modules/{package}"]
     except (OSError, ValueError, KeyError, TypeError):
-        raise _unrecorded(f"the tool {name} and its {path}") from None
-    if hashlib.sha256(lockfile.encode()).hexdigest() != pinned:
         raise Stopped(
-            f"{path} is not the file that {LOCK} records. Run gateseal configure."
-        )
-    return lockfile, f"{package}/{program}"
+            f"The install of the tool {name} in {folder} is damaged. Delete the "
+            "folder and commit again."
+        ) from None
+    try:
+        found = entry["bin"][executable]
+    except (KeyError, TypeError):
+        raise _unrecorded(f"the tool {name}") from None
+    return os.path.join(folder, "node_modules", package, found)
 
 
 def run(arguments: Sequence[str]) -> int:
@@ -366,11 +413,14 @@ def run(arguments: Sequence[str]) -> int:
         )
     name, executable, *args = arguments
     lock = _lock()
-    lockfile, program = tool(lock, name, executable)
+    sha256, package = tool(lock, name)
     version, archives = _node(lock)
     node = pinned_node(version, archives)
-    folder = install(node, version, name, lockfile)
-    command, env = on_node(node, os.path.join(folder, program), args, folder)
+    folder = install_folder(version, sha256)
+    if not os.path.exists(folder):
+        folder = install(node, version, name, policy_lockfile(name))
+    found = program(folder, name, package, executable)
+    command, env = on_node(node, found, args, folder)
     return start(command, env)
 
 

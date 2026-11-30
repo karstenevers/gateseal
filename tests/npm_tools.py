@@ -47,27 +47,35 @@ def on_node(root, env, *arguments):
 def install_of(root, env, tool):
     """Return the folder in env's cache that holds the packages of tool in root."""
     cache = Path(env["HOME"]) / ".cache"
-    lockfile = (root / f".gateseal/{tool}.package-lock.json").read_bytes()
     lock = json.loads((root / "gateseal.lock").read_bytes())
+    recorded = lock["components"][tool]["lockfile_sha256"]
     node = lock["native_artifacts"]["node"]["version"]
     [folder] = [
         path.parent
         for path in cache.glob(f"gateseal/npm/*/node-{node}/*/package-lock.json")
-        if path.read_bytes() == lockfile
+        if sha(path.read_bytes()) == recorded
     ]
     return folder
 
 
-def record(root, tool, package, lockfile):
-    """Make root's Lock record lockfile, npm's lockfile of tool from package."""
-    path = f".gateseal/{tool}.package-lock.json"
-    (root / path).write_bytes(lockfile)
-    lock = json.loads((root / "gateseal.lock").read_bytes())
-    lock["components"].setdefault(tool, {})["package"] = package
-    lock["outputs"].setdefault(path, {})["sha256"] = sha(lockfile)
-    (root / "gateseal.lock").write_text(json.dumps(lock))
+INSTALL = (
+    "import sys\n"
+    "from gateseal import npm_tool\n"
+    "version, archives = npm_tool.locked_node()\n"
+    "node = npm_tool.pinned_node(version, archives)\n"
+    "with open(sys.argv[2], encoding='utf-8') as file:\n"
+    "    try:\n"
+    "        print(npm_tool.install(node, version, sys.argv[1], file.read()))\n"
+    "    except npm_tool.Stopped as stopped:\n"
+    "        sys.exit(str(stopped))\n"
+)
 
 
-def start(root, env, tool, executable, *arguments):
-    """Start the hook's program for tool in root, and return the finished process."""
-    return process([*HOOK, tool, executable, *arguments], root, env)
+def install(root, env, tool, lockfile):
+    """Install the lockfile in the file lockfile as tool's on root's Node.
+
+    The hook installs a lockfile of the policy in the same way, so a test can
+    try a lockfile that no policy holds.
+    """
+    code = [sys.executable, "-c", INSTALL, tool, lockfile]
+    return process(code, root, env)

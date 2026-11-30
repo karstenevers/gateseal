@@ -31,6 +31,8 @@ git commit -m 'Adopt gateseal checks'
 
 Without `--ci`, leave out `.github/workflows/gateseal.yml`. With `--ci azure`, add `azure-pipelines-gateseal.yml` in its place.
 
+The repository commits no npm lockfile. For each tool from npm, the Lock records the SHA-256 of the tool's lockfile in the policy, and a commit installs exactly that lockfile.
+
 The first commit downloads the hook environments. If a hook changes a file, review the change. Stage it. Commit again. If a check stops, see [Troubleshoot gateseal](troubleshooting.md).
 
 ## Change the checks

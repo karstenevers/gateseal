@@ -54,7 +54,8 @@ The first commit downloads the hook environments and the selected binaries. Chec
 - **A release binary or a tool from npm.** Betterleaks, ESLint and other such tools need mise 2026.10.19 or later on `PATH`. A tool from npm downloads Node from nodejs.org and its packages from the npm registry, through your proxy, CA, and registry settings.
 - **`npm cannot install the locked packages`.** Read npm's error above that line.
 - **`EINTEGRITY`, or `npm installed no` and a package.** The registry sent a package whose hash differs from the policy's lockfile, or sent none. Retry. If it keeps failing, ask the policy author to investigate.
-- **`.gateseal/<tool>.package-lock.json is not the file that gateseal.lock records`.** The file changed. Run `gateseal configure`.
+- **`Lock inputs or ownership disagree with the selected policy`.** A tool from npm reads its lockfile from the policy at its first use, and `gateseal.lock` records another lockfile than the policy holds. Run `gateseal configure`.
+- **A policy from Git that the first commit cannot fetch.** A tool from npm reads its lockfile from the policy's commit at its first use, with your Git. Check your access to the policy repository as in [Adopt a team policy](adopt-a-team-policy.md).
 - **mise has no install of the pinned Node.** Turn on mise's auto-install.
 - **Pyright.** It needs uv on `PATH` and a current `uv.lock`. Its first run installs the project's packages.
 - **An archive checksum keeps failing.** Ask the policy author to investigate the upstream release.

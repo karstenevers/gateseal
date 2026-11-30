@@ -193,6 +193,45 @@ def test_a_gateseal_move_reads_only_the_ledger_of_another_releases_lock(consumer
     assert "git diff" in review
 
 
+def written_with_lockfiles(root):
+    """Make root's Lock list the lockfile of each tool from npm as an output.
+
+    Earlier releases wrote each one to the repository as
+    .gateseal/<tool>.package-lock.json.
+    """
+    path = root / "gateseal.lock"
+    document = json.loads(path.read_bytes())
+    old = []
+    for tool in ("eslint", "prettier"):
+        name = f".gateseal/{tool}.package-lock.json"
+        data = canonical({"name": tool, "lockfileVersion": 3, "packages": {}})
+        (root / name).write_bytes(data)
+        document["outputs"][name] = {"sha256": hashlib.sha256(data).hexdigest()}
+        old.append(name)
+    path.write_bytes(canonical(document))
+    return old
+
+
+@pytest.mark.parametrize("command", ["upgrade", "configure"])
+def test_a_lock_that_lists_npm_lockfiles_moves_to_none(consumer, command):
+    worktree = configure(consumer, "hygiene", "typescript")
+    current = tracked(consumer)
+    old = written_with_lockfiles(consumer)
+    if command == "upgrade":
+        path = consumer / "gateseal.lock"
+        document = json.loads(path.read_bytes())
+        document["gateseal"].update(version="0.2.0", commit="2" * 40)
+        path.write_bytes(canonical(document))
+        changed = upgrade.run(worktree, request()).changed
+    else:
+        changed, _ = lock.configure(
+            consumer, worktree.git, worktree.preparation, None, BUNDLED, None
+        )
+    assert set(old) <= set(changed)
+    assert not list(consumer.glob(".gateseal/*.package-lock.json"))
+    assert tracked(consumer) == current
+
+
 def test_a_gateseal_move_needs_the_uv_project_before_it_writes(consumer):
     for name in ("pyproject.toml", "uv.lock"):
         (consumer / name).write_text("")
