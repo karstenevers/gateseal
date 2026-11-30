@@ -4,7 +4,9 @@ One planner moves the policy release, a component's version and gateseal. It
 starts from a worktree whose Manifest and Lock agree, plans every target, and
 renders the result with this gateseal. A Lock that pins another gateseal is a
 gateseal move: of that Lock, only the ownership ledger is read, and the result
-is compiled from the Manifest and the policy alone. Every target and every
+is compiled from the Manifest and the policy alone. A gateseal move can take a
+policy target too, since a new release may read no policy release that the
+old one did. Every target and every
 requirement between components is checked before the first write, and the
 writes follow configure's ownership rules.
 """
@@ -240,7 +242,7 @@ def _reject_unused_flags(
         )
 
 
-def _require_reviewed(manifest: Manifest, policy: Policy) -> None:
+def _require_reviewed(manifest: Manifest, policy: Policy, step: str) -> None:
     """Fail on every Version Exception that the policy does not review, at once."""
     missing = [
         f"{item.component} {item.version}"
@@ -253,7 +255,7 @@ def _require_reviewed(manifest: Manifest, policy: Policy) -> None:
             "incompatible_exception",
             "The selected policy does not review the exceptions' "
             f"{', '.join(missing)}.",
-            next_step=RESOLVE,
+            next_step=step,
         )
 
 
@@ -286,15 +288,17 @@ def _compiled(
     pin: GatesealPin,
     checks: tuple[Note, ...],
     preserved: frozenset[str] = frozenset(),
+    resolve_step: str = RESOLVE,
 ) -> Plan:
     """Plan the Lock and outputs that manifest compiles to with policy and pin.
 
     The target policy can run a tool in a project that the current one did
     not, so the plan needs the project before anything is written.
+    resolve_step is the next step when the Manifest's exceptions break.
     """
     parsed = parse_manifest(manifest)
-    _require_reviewed(parsed, policy)
-    selection = _selection(parsed, policy)
+    _require_reviewed(parsed, policy, resolve_step)
+    selection = _selection(parsed, policy, resolve_step)
     require_projects(root, selection.tools)
     source = parsed.source
     outputs = lock.compile_outputs(selection, pin, source)
@@ -310,14 +314,14 @@ def _compiled(
     )
 
 
-def _selection(manifest: Manifest, policy: Policy) -> Selection:
-    """Resolve manifest, naming RESOLVE when its exceptions break a requirement."""
+def _selection(manifest: Manifest, policy: Policy, step: str) -> Selection:
+    """Resolve manifest, naming step when its exceptions break a requirement."""
     try:
         return resolve(manifest, policy)
     except GatesealError as exc:
         if exc.code != "incompatible_exception":
             raise
-        raise GatesealError(exc.code, str(exc), exc.exit_code, RESOLVE) from exc
+        raise GatesealError(exc.code, str(exc), exc.exit_code, step) from exc
 
 
 def _plan_move(
@@ -332,7 +336,8 @@ def _plan_move(
     Of that Lock only the ledger is read: its Manifest's SHA-256 and policy
     digest here, its outputs when the plan is written. A bundled policy belongs
     to its gateseal, so it moves with it only when --policy bundled asks for
-    that.
+    that. A Git policy that this gateseal cannot read moves only with a policy
+    target.
     """
     _require_alone(request)
     manifest = lock.tracked(root, MANIFEST)
@@ -351,8 +356,30 @@ def _plan_move(
             _require_bundled_kept(current, before)
     if source != current:
         manifest = manifest_toml.edited(manifest, source, {})
-    policy, checks = lock.acquire(parse_manifest(manifest), None, preparation, git)
-    return _compiled(root, manifest, policy, lock.release_pin(git, preparation), checks)
+    try:
+        policy, checks = lock.acquire(parse_manifest(manifest), None, preparation, git)
+    except GatesealError as exc:
+        if request.policy is not None or exc.code != "unsupported_schema":
+            raise
+        raise GatesealError(
+            exc.code,
+            str(exc),
+            exc.exit_code,
+            f"Add --policy-tag with a policy release that gateseal {__version__} "
+            "reads, so the policy moves with gateseal. --policy-commit can pin "
+            "the commit that the tag names.",
+        ) from exc
+    pinned = lock.ledger_pin(before).version
+    return _compiled(
+        root,
+        manifest,
+        policy,
+        lock.release_pin(git, preparation),
+        checks,
+        resolve_step=f"First move each such component to the pin of the policy "
+        f"that {LOCK} selects, with the gateseal it pins: uvx gateseal@{pinned} "
+        "upgrade COMPONENT=VERSION. Then run this upgrade again.",
+    )
 
 
 def _require_bundled_kept(current: BundledSource, before: dict[str, object]) -> None:
@@ -375,20 +402,17 @@ def _require_bundled_kept(current: BundledSource, before: dict[str, object]) -> 
 
 
 def _require_alone(request: Request) -> None:
-    """Fail unless a gateseal move moves alone, or with --policy bundled."""
-    if (
-        request.components
-        or request.reason
-        or request.review_by
-        or (
-            request.policy is not None
-            and request.policy != lock.PolicyRequest("bundled")
-        )
-    ):
+    """Fail unless a gateseal move moves alone, or with a policy target.
+
+    The target policy decides which component versions are reviewed, so
+    components wait for the next upgrade.
+    """
+    if request.components or request.reason or request.review_by:
         raise GatesealError(
             "invalid_invocation",
-            "A gateseal move moves alone, or with --policy bundled. Upgrade "
-            "gateseal first, then the policy or components with the same command.",
+            "A gateseal move moves alone, with --policy bundled, or with a Git "
+            "policy's --policy-tag, which --policy-commit can pin. Upgrade "
+            "gateseal first, then components with the same command.",
         )
 
 
