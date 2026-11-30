@@ -12,7 +12,7 @@ From each clone's root, install the commit hook:
 pre-commit install
 ```
 
-The first commit needs network access to download the hook environments, selected binaries, and the Node and npm packages of a tool from npm. Later commits reuse them. Linked worktrees share the clone's hook.
+The first commit needs network access to download the hook environments, selected binaries, and the Node and npm packages of a tool from npm. The repository commits no npm lockfile, so the first commit with a tool from npm reads the lockfile from the policy. With a policy from Git, it fetches the policy's commit with your Git, so you need read access to the policy repository. Later commits reuse what the first one installed and read nothing. Linked worktrees share the clone's hook.
 
 ## Commit changes
 

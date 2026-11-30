@@ -20,7 +20,7 @@ from gateseal.policy import load_policy_tree, review_policy
 from gateseal.processes import Timed
 from gateseal.tools import load_definition
 from gateseal.tools.model import Origin
-from gateseal.validation import canonical
+from gateseal.validation import canonical, sha
 from node_policy import (
     DEFINITION,
     PACKAGES,
@@ -328,13 +328,13 @@ def test_a_consumer_compiles_gateseal_s_hook_under_the_tool_s_hook_id(
         "package": "prettier",
         "version": PRETTIER,
         "packages": PACKAGES,
+        "lockfile_sha256": sha(canonical(RECORD["lockfile"])),
         "hook_ids": ["prettier-docs"],
     }
     assert compiled["native_artifacts"]["node"]["version"] == VERSION
     outputs = locked.snapshot.outputs
     assert outputs[".gateseal/prettier-docs.toml"] == RULES.encode()
-    lockfile_output = outputs[".gateseal/prettier-docs.package-lock.json"]
-    assert lockfile_output == canonical(RECORD["lockfile"])
+    assert not [name for name in outputs if name.endswith(".package-lock.json")]
     assert [note.message for note in describe(locked) if note.category == "tool"] == [
         "Tool pre-commit-hooks 6.0.0 for hygiene: built-in, pre-commit-repository.",
         f"Tool prettier-docs {PRETTIER} for docs: team-defined, npm-package on Node "
@@ -365,11 +365,12 @@ def test_a_version_exception_changes_only_the_tools_version(
         "review_by = 2099-12-31\n"
     )
     locked, compiled = consumer(policy, ("hygiene", "docs"), exception)
-    path = ".gateseal/prettier-docs.package-lock.json"
     older = lockfile(DEPENDENCIES | {"prettier": "3.9.0"})
-    assert locked.snapshot.outputs[path] == canonical(older)
     assert hooks(locked)["prettier-docs"] == hooks(pinned)["prettier-docs"]
     assert compiled["components"]["prettier-docs"]["version"] == "3.9.0"
+    assert compiled["components"]["prettier-docs"]["lockfile_sha256"] == sha(
+        canonical(older)
+    )
     assert compiled["components"]["prettier-docs"]["packages"] == PACKAGES
 
 

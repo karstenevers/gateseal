@@ -18,7 +18,7 @@ from gateseal.policy import bundled_root
 from gateseal.validation import canonical
 from installation import clone, process, success
 from node_policy import lockfile_path
-from npm_tools import hook_command, install_of, on_node, pinned_node, record, start
+from npm_tools import hook_command, install, install_of, on_node, pinned_node
 from team_policy import URL, environment, git, publish
 from typescript_policy import (
     BAD,
@@ -131,9 +131,7 @@ def test_configure_writes_the_policy_s_eslint_data(adopted):
         ".gateseal/eslint-loader.mjs",
         ".gateseal/eslint-suppressions.json",
         ".gateseal/eslint.json",
-        ".gateseal/eslint.package-lock.json",
         ".gateseal/prettier-ignore.txt",
-        ".gateseal/prettier.package-lock.json",
         ".gateseal/prettier.toml",
     ]
 
@@ -469,12 +467,12 @@ BROKEN = "sha512-" + "A" * 86 + "=="
 """An integrity hash that no package has."""
 
 
-def first_use(consumer, env, tmp_path, tool, package, lockfile):
-    """Start tool on its first use from lockfile, as the Lock may record it."""
-    record(consumer, tool, package, canonical(lockfile))
+def first_use(consumer, env, tmp_path, tool, lockfile):
+    """Install lockfile as tool's on its first use, as the hook would."""
+    (tmp_path / "lockfile.json").write_bytes(canonical(lockfile))
     fresh = dict(env, XDG_CACHE_HOME=str(tmp_path / "cache"))
-    result = start(consumer, fresh, tool, tool, "--version")
-    assert (result.returncode, result.stdout) == (127, ""), result.stderr
+    result = install(consumer, fresh, tool, tmp_path / "lockfile.json")
+    assert (result.returncode, result.stdout) == (1, ""), result.stderr
     assert result.stderr.endswith(
         f"npm cannot install the locked packages of {tool}.\n"
     ), result.stderr
@@ -482,49 +480,52 @@ def first_use(consumer, env, tmp_path, tool, package, lockfile):
     return result.stderr
 
 
+def policy_lockfile(tool, version):
+    return json.loads((bundled_root() / lockfile_path(tool, version)).read_bytes())
+
+
 def test_a_changed_lockfile_hash_stops_the_first_install(adopted, tmp_path):
     consumer, env = adopted
-    lock = consumer / ".gateseal/prettier.package-lock.json"
-    data = json.loads(lock.read_bytes())
+    data = policy_lockfile("prettier", "3.10.1")
     data["packages"]["node_modules/prettier"]["integrity"] = BROKEN
-    output = first_use(consumer, env, tmp_path, "prettier", "prettier", data)
+    output = first_use(consumer, env, tmp_path, "prettier", data)
     assert "EINTEGRITY" in output
     assert "A complete log" not in output
 
 
 def test_a_package_missing_from_the_lockfile_stops_the_first_install(adopted, tmp_path):
     consumer, env = adopted
-    lock = consumer / ".gateseal/eslint.package-lock.json"
-    data = json.loads(lock.read_bytes())
+    data = policy_lockfile("eslint", "10.15.0")
     del data["packages"]["node_modules/typescript"]
-    first_use(consumer, env, tmp_path, "eslint", "eslint", data)
+    first_use(consumer, env, tmp_path, "eslint", data)
 
 
 def test_an_optional_package_that_npm_drops_stops_the_first_install(adopted, tmp_path):
     """npm ci leaves out an optional package whose hash differs, and exits 0."""
     consumer, env = adopted
-    lockfile = json.loads((bundled_root() / lockfile_path("tsc", "7.0.2")).read_bytes())
+    lockfile = policy_lockfile("tsc", "7.0.2")
     platform = on_node(consumer, env, "-p", 'process.platform+"-"+process.arch')
     native = f"node_modules/@typescript/typescript-{platform}"
     lockfile["packages"][native]["integrity"] = BROKEN
-    output = first_use(consumer, env, tmp_path, "tsc", "typescript", lockfile)
+    output = first_use(consumer, env, tmp_path, "tsc", lockfile)
     assert output.endswith(
         f"npm installed no {native}.\nnpm cannot install the locked packages of tsc.\n"
     )
 
 
-def test_a_lockfile_other_than_the_lock_s_fills_no_install(adopted, tmp_path):
-    """The same packages in other bytes: npm does not run, and nothing installs."""
+def test_a_lock_that_records_another_lockfile_fills_no_install(adopted, tmp_path):
+    """The hook installs only the policy's lockfile whose SHA-256 the Lock records."""
     consumer, env = adopted
-    lock = consumer / ".gateseal/prettier.package-lock.json"
-    lock.write_text(json.dumps(json.loads(lock.read_bytes())))
+    lock = json.loads((consumer / "gateseal.lock").read_bytes())
+    lock["components"]["prettier"]["lockfile_sha256"] = "0" * 64
+    (consumer / "gateseal.lock").write_text(json.dumps(lock))
     fresh = dict(env, XDG_CACHE_HOME=str(tmp_path / "cache"))
     result = process(hook_command(consumer, "prettier"), consumer, fresh)
     assert (result.returncode, result.stdout, result.stderr) == (
         127,
         "",
-        ".gateseal/prettier.package-lock.json is not the file that gateseal.lock "
-        "records. Run gateseal configure.\n",
+        "Lock inputs or ownership disagree with the selected policy.\n"
+        "Next: gateseal configure\n",
     )
     assert not list((tmp_path / "cache").glob("gateseal/npm/*/node-*/*"))
 

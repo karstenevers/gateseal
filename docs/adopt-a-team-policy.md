@@ -29,7 +29,7 @@ Keep credentials out of the policy URL. Git uses a credential helper or SSH agen
 git ls-remote --tags https://github.com/team/gateseal-policy.git
 ```
 
-The release tag must appear. gateseal fetches without an interactive terminal. Each person who runs gateseal commands needs access when a policy must be fetched. Ordinary commits use the generated configuration and do not fetch the policy.
+The release tag must appear. gateseal fetches without an interactive terminal. Each person who runs gateseal commands needs access when a policy must be fetched. So does each person who commits with a tool from npm, such as ESLint: the first such commit in a clone fetches the policy's commit to read the tool's npm lockfile. Other commits use the generated configuration and do not fetch the policy.
 
 `status` uses the stored policy without network access. Other repository commands fetch the selected commit if the stored copy is missing or damaged. The server must allow fetching that commit. Keep it reachable from a tag or branch so new clones can fetch it.
 

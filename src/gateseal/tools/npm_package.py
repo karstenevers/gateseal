@@ -1,20 +1,21 @@
 """The npm-package kind: a tool from the npm registry, on the policy's Node.
 
 Each version's Policy Lock record is npm's lockfile of the tool's package and
-its packages, which configure writes as an owned output, and the rules of the
-presets that an ESLint rule file names, which eslint_presets reads. policy.lock
-keeps the lockfile in a file of its own, which policy joins into the record.
+its packages, and the rules of the presets that an ESLint rule file names,
+which eslint_presets reads. policy.lock keeps the lockfile in a file of its
+own, which policy joins into the record.
 Each hook is gateseal's own hook, npm_tool, with the tool's name and its
 executable's, and excludes every file that gateseal writes, so a formatter
 never rewrites one.
-The Lock records each tool in components under its name, and its Node once in
-native_artifacts.
+The Lock records each tool in components under its name, with the SHA-256 of
+its lockfile, and its Node once in native_artifacts. The repository holds no
+copy of the lockfile.
 """
 
 from __future__ import annotations
 
 import sys
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, replace
 from typing import ClassVar
 
@@ -34,14 +35,13 @@ from gateseal.tools.model import (
     LockSection,
     Release,
     Starts,
-    Tool,
     ToolDefinition,
     ToolUse,
     Upstream,
     exclusion,
 )
 from gateseal.tools.node import Node, Tree, package_name, read_tree
-from gateseal.validation import fields, mapping, nested
+from gateseal.validation import fields, mapping, nested, sha
 
 GENERATED = exclusion(
     tuple(
@@ -199,10 +199,6 @@ class NpmTool:
     def tree(self) -> Tree:
         return self.trees[self.version]
 
-    @property
-    def lockfile(self) -> str:
-        return npm_tool.LOCKFILE.format(tool=self.definition.name)
-
     def select(self, version: str) -> NpmTool:
         return replace(self, version=version)
 
@@ -249,7 +245,11 @@ class NpmTool:
         )
 
     def lock_entry(self) -> tuple[LockSection, str, dict[str, object]]:
-        """Return the components record. The Lock records the Node apart."""
+        """Return the components record. The Lock records the Node apart.
+
+        The SHA-256 of the lockfile, which the Policy Lock records too, names
+        the hook's install of it.
+        """
         packages = dict(self.tree.dependencies)
         del packages[self.source.package]
         return (
@@ -259,13 +259,7 @@ class NpmTool:
                 "package": self.source.package,
                 "version": self.version,
                 "packages": packages,
+                npm_tool.LOCKFILE_SHA256: sha(self.tree.lockfile),
                 "hook_ids": [hook.id for hook in self.use.hooks],
             },
         )
-
-
-def lockfiles(tools: Iterable[Tool]) -> dict[str, bytes]:
-    """Return the lockfile of each tool from npm at its selected version, by path."""
-    return {
-        tool.lockfile: tool.tree.lockfile for tool in tools if isinstance(tool, NpmTool)
-    }

@@ -17,6 +17,7 @@ from gateseal.policy import load_policy_tree
 from gateseal.processes import Timed
 from gateseal.tools import load_definition
 from gateseal.tools.model import Origin
+from gateseal.validation import canonical, sha
 from node_policy import VERSION, lock_records, lockfile
 from node_project_policy import (
     POLICY,
@@ -142,6 +143,7 @@ def test_a_consumer_compiles_tsc_on_the_node_and_labels_it(tmp_path, registry): 
         "package": "typescript",
         "version": TYPESCRIPT,
         "packages": {},
+        "lockfile_sha256": sha(canonical(lockfile(COMPILER))),
         "hook_ids": ["tsc"],
     }
     assert compiled["native_artifacts"]["node"]["version"] == VERSION

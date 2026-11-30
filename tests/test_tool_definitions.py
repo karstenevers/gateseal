@@ -46,12 +46,6 @@ TYPESCRIPT = {
     PRETTIER: "8337e1afa204789e8ba2ee47068064308807817324f17f290ccd57d9be88109f",
     IGNORE: "28735de13e2a37c692c0ea43d0d241284612bc298da349e57964786e36b7d9b1",
     SUPPRESSIONS: "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
-    ".gateseal/eslint.package-lock.json": (
-        "a320bd4523541011470886447ac051be8396763bd8a34717bf7abd95ea076145"
-    ),
-    ".gateseal/prettier.package-lock.json": (
-        "063f3437b59d4aa948ca24043db027ec3c6b1313477111aee4ef2c9bb4ebff3c"
-    ),
 }
 
 TYPED_LINT = {
@@ -62,12 +56,8 @@ TYPED_LINT = {
         "3672ba4fccb65eb81814812b0d8a0c357729b1520cdcb5535665de6c597df277"
     ),
     ".gateseal/eslint-typed-suppressions.json": TYPESCRIPT[SUPPRESSIONS],
-    ".gateseal/eslint-typed.package-lock.json": TYPESCRIPT[
-        ".gateseal/eslint.package-lock.json"
-    ],
 }
-"""The typed ESLint's outputs. It shares the eslint tool's lockfile, so one
-install serves both."""
+"""The typed ESLint's outputs."""
 
 GOLDEN = {
     ("hygiene",): {
@@ -138,19 +128,16 @@ GOLDEN = {
     },
     ("hygiene", "typescript"): {
         "gateseal.lock": (
-            "cbe6cdf8a8d91da8da6efda366064b52343fef4ea1bbf8abff596c248002a564"
+            "1a6d050e6e80e73b662f52853bb1da57fcb77b6584d8e5e1719460919d375e71"
         ),
         CONFIG: "b96d91315461442585f300d9272d6317dbaf0bdff8b2f9ba4ddc5b218d340a6c",
         **TYPESCRIPT,
     },
     ("hygiene", "typescript", "typescript-types"): {
         "gateseal.lock": (
-            "b111ef750cd11eef9aab01799b8b4ba149a57273c0c4ffda507a6bd43174c509"
+            "d6898ee7fefc5e7bfcd10a7b9e0dc67dc996f11eda045d593307cff2371de1fa"
         ),
         CONFIG: "45e7fd010427200b9b51552cb144cb75b6f78b4e8de4182f854b5d51d5b7f840",
-        ".gateseal/tsc.package-lock.json": (
-            "454a05c1b8202c11775d92f24048111003d4cc731e1e5d03326b67799ac76051"
-        ),
         **TYPESCRIPT,
     },
     (
@@ -161,20 +148,14 @@ GOLDEN = {
         "typescript-unused",
     ): {
         "gateseal.lock": (
-            "bb49a51cb37ebd1db9d05369b823b9afd796cc6f2115b20c1b6e0c00a00a9f78"
+            "b71695e49cf4559fbb49bbe640487f2df070e2c9e67594e9d776d3d7adeef47e"
         ),
         CONFIG: "b6e9536f0b68aad704cf8595795cab17bedd7ee78b0ad90ccbd71550c44410e0",
-        ".gateseal/tsc.package-lock.json": (
-            "454a05c1b8202c11775d92f24048111003d4cc731e1e5d03326b67799ac76051"
-        ),
         ".gateseal/knip.toml": (
             "1532542f0473c9389fedad794667a0bcdf26d374902a05bba6bfd571929d79b7"
         ),
         ".gateseal/knip-loader.mjs": (
             "5a62b046ff3d09daaec693b7720f42384f031195cb29da70189a605bd1367226"
-        ),
-        ".gateseal/knip.package-lock.json": (
-            "8ca59a3eef32ee898e489925c68b9523977414bd43118fef4d093b9f9ed06800"
         ),
         ".gateseal/osv-scanner.toml": (
             "e729d669b14adac54a1d9c01264b344b0330a730252658cf6dbeb0d73f4c18df"
@@ -183,7 +164,7 @@ GOLDEN = {
     },
     ("hygiene", "typescript-vitest", "typescript-crap", "typescript-mutation"): {
         "gateseal.lock": (
-            "ecc04ddeabfb49236703bf069d0eed4b6b2aac538f171b1d223610c56ba140ff"
+            "684dabb7d163e5f84b505b17eb25c031e35601a8296b6861bb8bbb9ab5d352b0"
         ),
         CONFIG: ("3b29b19a6fbf4e1846a12c23fb20ae8c9581e86165f94b8e6a5a14edf269d2ae"),
         ".gateseal/crap-typescript.toml": (
@@ -195,23 +176,14 @@ GOLDEN = {
         ".gateseal/stryker-config.mjs": (
             "2b3310f843b98cbfbe60d8230ba9421f09a5eef6681f5063c781a4a7e0681255"
         ),
-        ".gateseal/stryker.package-lock.json": (
-            "150a3b8e69affc356413336e59ff9b1842054a19bf5aca1ebead89174164f6c8"
-        ),
-        ".gateseal/vitest.package-lock.json": (
-            "6e0e6aeee1923be2551afdb40c74d2c8db6b1a0a5ead8b30d52ee316f066cb04"
-        ),
     },
     ("hygiene", "typescript-jest", "typescript-crap"): {
         "gateseal.lock": (
-            "44bc4a61a92098c040affbf72916c6b33dfd4d82043c9ae6edddf5d6dc1b81f5"
+            "579f55f0ca80c4849d8f7d43a581e97658368ca10f28ea630ee39613f0891c72"
         ),
         CONFIG: ("3f910e2a472fe58277b0cac78cf930a4a9dd294d9a662fdaf251280725e9559c"),
         ".gateseal/crap-typescript.toml": (
             "b2718f8d5e1d285c75931f77eca1bb051e189ce1ded6c22e3b10fa72a000c311"
-        ),
-        ".gateseal/jest.package-lock.json": (
-            "6821005fc395361eabab771eae01bb335b8e93d33f155e089dc95efae5c227e2"
         ),
         ".gateseal/reports/.gitignore": (
             "240a3e0d37d2e86b614063f5347eb02d4f99ca6c254de6b82871ff8d95532a7d"
@@ -219,7 +191,7 @@ GOLDEN = {
     },
     ("hygiene", "typescript", "typescript-typed-lint"): {
         "gateseal.lock": (
-            "d70a8694fbe2992b0d2abed6016eeda5da207b238ece504aad7346a96a2ef9b2"
+            "e04bf270f7bd2b339a66a5cc7886d4244e8f560b7c4b53ff91ddbf197a87e751"
         ),
         CONFIG: "8753553e9380db267619de84e9e8e4e601ee82c1fb47c1532af2b819b0054cf5",
         **TYPESCRIPT,

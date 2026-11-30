@@ -1,12 +1,14 @@
 """gateseal's hook that starts a tool from npm: gateseal-npm-tool.
 
 Each test runs the hook's program in a repository whose Lock records a Node, a
-tool and its lockfile. A stand-in for mise prints the folder of the Node that
+tool and its lockfile's SHA-256. A stand-in for the policy gives the lockfile
+by the tool's name. A stand-in for mise prints the folder of the Node that
 it installed. A stand-in for npm records its arguments, its npm_config_
 variables and the user configuration it reads, and installs the program of
 tool-package into the folder that --prefix names. A stand-in for node passes
 the install's check, and runs any other program as a shell script.
-test_typescript runs the check on the real Node.
+test_typescript runs the check on the real Node, and test_npm_tool_policy
+reads the lockfile from a real policy.
 """
 
 import json
@@ -16,6 +18,7 @@ import subprocess
 import sys
 import tempfile
 
+import npm_tools
 import pytest
 from gateseal import npm_tool
 from gateseal.tools.mise import mise_request
@@ -52,7 +55,6 @@ echo "$FAKE/node"
 uninstalled. mise exec starts the command, and beside a file installs it
 installs the Node first."""
 
-PATH = ".gateseal/tool.package-lock.json"
 DEPENDENCIES = {"tool-package": "1.0.0", "other-package": "2.0.0"}
 LOCKFILE = canonical(
     {
@@ -64,8 +66,9 @@ LOCKFILE = canonical(
 )
 LOCK = {
     "native_artifacts": {"node": NODE.lock_entry()[2]},
-    "components": {"tool": {"package": "tool-package"}},
-    "outputs": {PATH: {"sha256": sha(LOCKFILE)}},
+    "components": {
+        "tool": {"package": "tool-package", "lockfile_sha256": sha(LOCKFILE)}
+    },
 }
 MACHINE = f"{platform.system()}-{platform.machine()}"
 
@@ -83,7 +86,9 @@ plant() {
   printf '%s\\n%s\\n' "$first" "$2" > "$1/node_modules/tool-package/bin/tool.js"
 }
 plant "$3" 'echo "$PATH"; echo "$@"; exit "${STATUS:-0}"'
-[ ! -e "$FAKE/raced" ] || plant "${3%.*}" 'echo winner'
+[ ! -e "$FAKE/raced" ] || {
+  plant "${3%.*}" 'echo winner' && cp "$3/package-lock.json" "${3%.*}"
+}
 [ ! -e "$FAKE/offline" ] || { echo "npm error" >&2; exit 1; }
 """
 """npm ci --prefix NEW --userconfig FILE --globalconfig FILE --cache NEW/.npm:
@@ -119,13 +124,30 @@ def root(tmp_path, monkeypatch):
 
 
 @pytest.fixture
-def working(root, monkeypatch):
-    """A repository with the Lock and the lockfile that configure wrote."""
-    (root / "repository/.gateseal").mkdir(parents=True)
-    (root / "repository" / PATH).write_bytes(LOCKFILE)
+def policy(monkeypatch):
+    """The lockfile of each tool in the policy that the Lock pins, by name."""
+    lockfiles = {"tool": LOCKFILE}
+    monkeypatch.setattr(
+        npm_tool, "policy_lockfile", lambda name: lockfiles[name].decode()
+    )
+    return lockfiles
+
+
+@pytest.fixture
+def working(root, policy, monkeypatch):
+    """A repository with the Lock that configure wrote."""
+    (root / "repository").mkdir()
     (root / "repository/gateseal.lock").write_text(json.dumps(LOCK))
     monkeypatch.chdir(root / "repository")
     return root / "repository"
+
+
+def record(root, lockfile):
+    """Make root's Lock record lockfile as the lockfile of tool."""
+    lock = json.loads(json.dumps(LOCK))
+    lock["components"]["tool"]["lockfile_sha256"] = sha(lockfile)
+    (root / "gateseal.lock").write_text(json.dumps(lock))
+    return lock
 
 
 @pytest.fixture
@@ -456,15 +478,13 @@ def test_a_settings_file_that_npm_cannot_get_stops_the_hook_and_names_the_folder
 
 
 def test_each_node_and_each_lockfile_has_its_own_install_folder(
-    root, working, monkeypatch, capfd
+    root, working, policy, monkeypatch, capfd
 ):
     start(monkeypatch, capfd)
     other = json.loads(LOCKFILE)
     other["packages"][""]["dependencies"]["tool-package"] = "1.0.1"
-    (working / PATH).write_bytes(canonical(other))
-    lock = json.loads(json.dumps(LOCK))
-    lock["outputs"][PATH]["sha256"] = sha(canonical(other))
-    (working / "gateseal.lock").write_text(json.dumps(lock))
+    policy["tool"] = canonical(other)
+    lock = record(working, policy["tool"])
     start(monkeypatch, capfd)
     lock["native_artifacts"]["node"]["version"] = "24.22.2"
     (working / "gateseal.lock").write_text(json.dumps(lock))
@@ -477,34 +497,31 @@ def test_each_node_and_each_lockfile_has_its_own_install_folder(
     assert all(len(key) == 16 for key in keys)
 
 
-def test_a_lockfile_with_crlf_line_ends_is_the_one_that_the_lock_records(
-    root, working, final, monkeypatch, capfd
-):
-    (working / PATH).write_bytes(LOCKFILE.replace(b"\n", b"\r\n"))
-    assert LOCKFILE.count(b"\n") > 1
-    status, _, err = start(monkeypatch, capfd)
-    assert (status, err) == (0, "")
-    assert (final() / "package-lock.json").read_bytes() == LOCKFILE
-
-
-def test_the_install_gets_the_bytes_that_the_lock_records_in_any_locale(
-    root, working, final
-):
+def test_the_install_gets_the_bytes_of_the_lockfile_in_any_locale(root, working, final):
     """Python writes text in the encoding of the locale, which can lack é."""
     lockfile = canonical(json.loads(LOCKFILE) | {"name": "outil-é"})
-    (working / PATH).write_bytes(lockfile)
-    (working / "gateseal.lock").write_text(
-        json.dumps(LOCK | {"outputs": {PATH: {"sha256": sha(lockfile)}}})
-    )
-    hook = [sys.executable, "-X", "utf8=0", "-m", "gateseal.npm_tool", "tool", "tool"]
+    (root / "lockfile.json").write_bytes(lockfile)
+    hook = [sys.executable, "-X", "utf8=0", "-c", npm_tools.INSTALL, "tool"]
+    hook += [str(root / "lockfile.json")]
     env = os.environ | {"LC_ALL": "C", "PYTHONCOERCECLOCALE": "0"}
     ran = subprocess.run(hook, env=env, capture_output=True, text=True)
     assert (ran.returncode, ran.stderr) == (0, "")
     assert (final() / "package-lock.json").read_bytes() == lockfile
 
 
-def test_a_node_in_a_folder_with_any_name_starts_in_any_locale(root, working):
+def test_a_later_start_reads_no_policy(root, working, policy, monkeypatch, capfd):
+    start(monkeypatch, capfd)
+    policy.clear()
+    status, out, err = start(monkeypatch, capfd, "again")
+    assert (status, out.splitlines()[-1], err) == (0, "again", "")
+    assert len(calls(root)) == 1
+
+
+def test_a_node_in_a_folder_with_any_name_starts_in_any_locale(
+    root, working, monkeypatch, capfd
+):
     """mise where prints the folder's bytes, which the locale may not decode."""
+    start(monkeypatch, capfd)
     (root / "node").rename(root / "nodé")
     executable(root / "mise/mise", f"#!/bin/sh\necho '{root}/nodé'\n")
     hook = [sys.executable, "-X", "utf8=0", "-m", "gateseal.npm_tool", "tool", "tool"]
@@ -530,22 +547,7 @@ def test_a_node_that_lost_its_program_stops_the_hook_and_names_it(
     )
 
 
-def test_a_lockfile_other_than_the_lock_s_starts_nothing(
-    root, working, monkeypatch, capfd
-):
-    (working / PATH).write_bytes(LOCKFILE + b"\n")
-    assert start(monkeypatch, capfd) == (
-        127,
-        "",
-        f"{PATH} is not the file that gateseal.lock records. Run gateseal configure.\n",
-    )
-    assert not (root / "asked").exists()
-
-
-NO_TOOL = (
-    f"gateseal.lock does not record the tool tool and its {PATH}. Run gateseal "
-    "configure.\n"
-)
+NO_TOOL = "gateseal.lock does not record the tool tool. Run gateseal configure.\n"
 NO_NODE_RECORD = (
     "gateseal.lock does not record the pinned Node. Run gateseal configure.\n"
 )
@@ -574,8 +576,8 @@ def node_with(field, value):
     [
         (without("components", "tool"), NO_TOOL),
         (without("components", "tool", "package"), NO_TOOL),
-        (without("outputs", PATH), NO_TOOL),
-        (without("outputs", PATH, "sha256"), NO_TOOL),
+        (without("components", "tool", "lockfile_sha256"), NO_TOOL),
+        (json.dumps(LOCK | {"components": {"tool": {"lockfile_sha256": 1}}}), NO_TOOL),
         (json.dumps(LOCK | {"components": []}), NO_TOOL),
         (without("native_artifacts", "node"), NO_NODE_RECORD),
         (without("native_artifacts", "node", "version"), NO_NODE_RECORD),
@@ -605,18 +607,27 @@ def test_a_lock_without_what_the_hook_needs_starts_nothing(
     assert not (root / "asked").exists()
 
 
-@pytest.mark.parametrize("lockfile", [None, b"{", b'{"packages": {}}', LOCKFILE])
 def test_a_lockfile_without_the_program_starts_nothing(
-    root, working, monkeypatch, capfd, lockfile
+    root, working, monkeypatch, capfd
 ):
-    """The last case is the lockfile of the Lock, which links no other program."""
-    if lockfile is None:
-        (working / PATH).unlink()
-    else:
-        (working / PATH).write_bytes(lockfile)
     monkeypatch.setattr(sys, "argv", ["gateseal-npm-tool", "tool", "other"])
     assert (npm_tool.main(), *capfd.readouterr()) == (127, "", NO_TOOL)
-    assert not (root / "asked").exists()
+
+
+@pytest.mark.parametrize("lockfile", [None, b"{", b'{"packages": {}}', b"[]"])
+def test_an_install_without_its_lockfile_starts_nothing(
+    root, working, final, monkeypatch, capfd, lockfile
+):
+    start(monkeypatch, capfd)
+    if lockfile is None:
+        (final() / "package-lock.json").unlink()
+    else:
+        (final() / "package-lock.json").write_bytes(lockfile)
+    damaged = (
+        f"The install of the tool tool in {final()} is damaged. Delete the "
+        "folder and commit again.\n"
+    )
+    assert start(monkeypatch, capfd) == (127, "", damaged)
 
 
 @pytest.mark.parametrize("arguments", [[], ["tool"]])
