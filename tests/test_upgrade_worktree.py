@@ -68,12 +68,18 @@ def without_secrets(data):
     (data / "policy.lock").write_bytes(canonical(document))
 
 
+def later_schema(data):
+    toml = data / "policy.toml"
+    toml.write_text(toml.read_text().replace("schema = 6\n", "schema = 7\n", 1))
+
+
 @pytest.fixture(scope="module")
 def team(tmp_path_factory):
     """Publish v1 with older pins, v2 as bundled, and v3 to v5 that refuse v2's.
 
     v3's Betterleaks pin needs pre-commit-hooks 6.0.0, v4 no longer reviews
-    pre-commit-hooks 5.0.0 or Betterleaks 1.8.0, and v5 offers no secrets.
+    pre-commit-hooks 5.0.0 or Betterleaks 1.8.0, and v5 offers no secrets. v6
+    has a policy schema that this release does not read.
     """
     origin = tmp_path_factory.mktemp("upgrade team ü") / "gateseal-policy"
     origin.mkdir()
@@ -84,6 +90,7 @@ def team(tmp_path_factory):
         "v3": requiring_hooks_6,
         "v4": without_old_versions,
         "v5": without_secrets,
+        "v6": later_schema,
     }
     return origin, {tag: publish(origin, tag, edit) for tag, edit in releases.items()}
 
@@ -340,12 +347,12 @@ def test_a_bundled_move_adds_no_hook_of_a_capability_left_unselected(
     "asked",
     [
         request(components={"pre-commit-hooks": None}),
-        request(lock.PolicyRequest(tag="v2")),
-        request(flags=(REASON, REVIEW_BY)),
+        request(lock.PolicyRequest(tag="v2"), flags=(REASON, None)),
+        request(BUNDLED_MOVE, flags=(None, REVIEW_BY)),
     ],
-    ids=["component", "policy tag", "exception flags"],
+    ids=["component", "reason", "review date"],
 )
-def test_a_gateseal_move_moves_alone(consumer, asked):
+def test_a_gateseal_move_takes_no_component_or_exception_flag(consumer, asked):
     worktree = configure(consumer, "hygiene")
     path = consumer / "gateseal.lock"
     document = json.loads(path.read_bytes())
@@ -353,7 +360,44 @@ def test_a_gateseal_move_moves_alone(consumer, asked):
     path.write_bytes(canonical(document))
     error = refused(worktree, asked)
     assert error.code == "invalid_invocation"
-    assert "--policy bundled" in str(error)
+    assert all(flag in str(error) for flag in ("bundled", "-tag", "-commit"))
+
+
+def pinned_by_an_older_release(root, commits, tag):
+    """Make root's Manifest select tag, as gateseal 0.1.0's Lock recorded it."""
+    manifest = root / "gateseal.toml"
+    text = manifest.read_text().replace('tag = "v1"', f'tag = "{tag}"')
+    manifest.write_text(text.replace(commits["v1"], commits[tag]))
+    path = root / "gateseal.lock"
+    document = json.loads(path.read_bytes())
+    document["gateseal"].update(version="0.1.0", commit="1" * 40)
+    document["manifest_sha256"] = hashlib.sha256(manifest.read_bytes()).hexdigest()
+    path.write_bytes(canonical(document))
+
+
+@pytest.mark.parametrize("pinned", [False, True], ids=["tag", "tag and commit"])
+def test_a_gateseal_move_takes_a_git_policy_it_can_read(consumer, team_commits, pinned):
+    worktree = adopted(consumer, "v1")
+    pinned_by_an_older_release(consumer, team_commits, "v6")
+    error = refused(worktree, request())
+    assert error.code == "unsupported_schema"
+    assert "--policy-tag" in error.next_step
+    assert "--policy-commit" in error.next_step
+    commit = team_commits["v2"] if pinned else None
+    result = upgrade.run(worktree, request(lock.PolicyRequest(commit=commit, tag="v2")))
+    assert moves(result)["gateseal"][1] == f"{__version__} at {PIN.commit}"
+    manifest = (consumer / "gateseal.toml").read_text()
+    assert f'commit = "{team_commits["v2"]}"\ntag = "v2"' in manifest
+    document = json.loads((consumer / "gateseal.lock").read_bytes())
+    assert document["gateseal"]["version"] == __version__
+
+
+def test_a_gateseal_move_keeps_a_targets_own_step(consumer, team_commits):
+    worktree = adopted(consumer, "v1")
+    pinned_by_an_older_release(consumer, team_commits, "v6")
+    error = refused(worktree, request(lock.PolicyRequest(tag="v6")))
+    assert error.code == "unsupported_schema"
+    assert error.next_step.startswith("Use a gateseal compiler that reads")
 
 
 def test_a_policy_move_fetches_writes_and_stores_the_new_release(
@@ -410,6 +454,24 @@ def test_policy_moves_that_break_the_exceptions_write_nothing(consumer, team_com
     assert dropped.code == "unsupported_capability"
     assert "secrets" in str(dropped)
     assert dropped.next_step == NEXT_STEPS["unsupported_capability"]
+
+
+def test_a_gateseal_move_names_how_to_drop_an_exception_it_breaks(
+    consumer, team_commits
+):
+    worktree = adopted(consumer, "v1")
+    kept = {"pre-commit-hooks": "5.0.0"}
+    upgrade.run(
+        worktree, request(lock.PolicyRequest(tag="v2"), kept, (REASON, REVIEW_BY))
+    )
+    path = consumer / "gateseal.lock"
+    document = json.loads(path.read_bytes())
+    document["gateseal"].update(version="0.1.0", commit="1" * 40)
+    path.write_bytes(canonical(document))
+    unreviewed = refused(worktree, request(lock.PolicyRequest(tag="v4")))
+    assert unreviewed.code == "incompatible_exception"
+    assert "pre-commit-hooks 5.0.0" in str(unreviewed)
+    assert "uvx gateseal@0.1.0 upgrade COMPONENT=VERSION" in unreviewed.next_step
 
 
 def test_only_a_manifest_ahead_of_its_lock_names_the_restore(consumer):

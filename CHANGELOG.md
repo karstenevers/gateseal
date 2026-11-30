@@ -17,6 +17,12 @@ change the manifest, policy or lock format, and its entry says how to move.
   rules, knip and the test tools. It runs at a push, in the CI gate, and at a
   commit only when such a check runs there. A failed step stops the push, and
   its message names the command.
+- `gateseal upgrade` moves gateseal and a team's Git policy in one call, such
+  as `gateseal upgrade --policy-tag team-2027.01` with the new gateseal. A
+  repository on a policy tag that the new gateseal cannot read moves to a tag
+  in the new policy layout this way, and keeps its Lock. Without a policy
+  tag, the move stops and its message names `--policy-tag` and
+  `--policy-commit`.
 
 ### Changed
 

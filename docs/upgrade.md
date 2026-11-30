@@ -17,9 +17,17 @@ gateseal upgrade betterleaks=1.8.0 \
 
 To return to the policy's pinned version, supply its exact version. A bare component follows the pin unless the selected version is newer and still reviewed.
 
-To move gateseal itself, run `gateseal upgrade` using the target release. A bundled policy change can require `--policy bundled`. Change other policy and tool selections afterwards.
+To move gateseal itself, run `gateseal upgrade` using the target release. A bundled policy change can require `--policy bundled`. Change tool versions afterwards.
 
 Review the changed Manifest (`gateseal.toml`), Lock (`gateseal.lock`), and generated files, such as the CI file. Stage the files. Commit them together. A later commit builds any newly selected hook environments. If the release needs a newer pre-commit, each developer updates pre-commit or runs setup for that release.
+
+## Upgrade gateseal and a team policy together
+
+Each repository upgrades on its own, because its Lock pins its own gateseal release and policy tag. When a new gateseal reads a new policy layout, the policy repository keeps its old tag for repositories on the old gateseal, and adds a tag in the new layout. One command with the new gateseal moves a repository to both:
+
+```sh
+gateseal upgrade --policy-tag team-2027.01
+```
 
 ## Recover from an interrupted upgrade
 
@@ -35,4 +43,4 @@ To roll back a committed upgrade, revert its commit. To select another policy so
 | `bundled_policy_moves` | Review the bundled policy change. Add `--policy bundled` to accept it. |
 | `ownership_conflict`, `manifest_edit_unsupported`, `lock_mismatch` | Review the named files and the proposed edits. |
 | `upstream_tag_missing`, `upstream_unavailable` | Check the release tag and Git access. |
-| `unsupported_schema` | Follow the reported step for the Lock format. |
+| `unsupported_schema` | Follow the reported step. For a team policy in an older layout, add `--policy-tag` with a tag in the new layout. |
