@@ -140,7 +140,7 @@ class Upstream:
     def release(self, version):
         base = f"{GITLEAKS}/releases/download/v{version}/"
         lines = []
-        for platform in ("linux_x64", "darwin_arm64"):
+        for platform in ("linux_arm64", "linux_x64", "darwin_arm64"):
             name = f"gitleaks_{version}_{platform}.tar.gz"
             self.files[base + name] = name.encode()
             lines.append(f"{hashlib.sha256(name.encode()).hexdigest()}  {name}")

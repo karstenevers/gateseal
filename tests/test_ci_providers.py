@@ -13,7 +13,6 @@ import pytest
 from conftest import PIN
 from gate_files import SERVED, Step, credential, gate_file, job, manifest
 from gateseal.ci_providers import PROVIDERS
-from gateseal.ci_providers.model import MISE_SHA256, MISE_URL, UV_SHA256, UV_URL
 from gateseal.cli import main
 from gateseal.diagnostics import GatesealError
 from gateseal.manifest import parse_manifest
@@ -38,11 +37,6 @@ def test_the_file_is_yaml_that_passes_file_hygiene(provider):
 @EACH
 def test_preparation_pins_its_tools_and_the_locked_gateseal(provider):
     env = gate_file(provider).prepare.env
-    assert (env["GATESEAL_UV_URL"], env["GATESEAL_UV_SHA256"]) == (UV_URL, UV_SHA256)
-    assert (env["GATESEAL_MISE_URL"], env["GATESEAL_MISE_SHA256"]) == (
-        MISE_URL,
-        MISE_SHA256,
-    )
     assert (env["GATESEAL_REPOSITORY"], env["GATESEAL_COMMIT"]) == (
         PIN.repository,
         PIN.commit,
@@ -53,9 +47,9 @@ def test_preparation_pins_its_tools_and_the_locked_gateseal(provider):
 @EACH
 def test_preparation_checks_each_download_before_it_runs_one(provider):
     script = gate_file(provider).prepare.script
-    for tool, name in (("UV", "uv.tar.gz"), ("MISE", "mise")):
-        checked = f'echo "$GATESEAL_{tool}_SHA256  $tools/{name}" | sha256sum --check -'
-        assert script.index(f'"$GATESEAL_{tool}_URL"') < script.index(checked)
+    for tool, name in (("uv", "uv.tar.gz"), ("mise", "mise")):
+        checked = f'echo "${tool}_sha256  $tools/{name}" | sha256sum --check -'
+        assert script.index(f'"${tool}_url"') < script.index(checked)
         assert script.index(checked) < script.index("chmod 0755")
     assert 'UV_TOOL_BIN_DIR="$tools"' in script
     assert script.splitlines()[-1] == "gateseal check"
@@ -106,7 +100,7 @@ def test_a_lock_value_reaches_a_script_only_through_env(provider):
         second.gate.script,
     )
     scripts = second.prepare.script + second.fetch.script + second.gate.script
-    values = (other.repository, other.commit, SERVED[provider], "trunk", UV_SHA256)
+    values = (other.repository, other.commit, SERVED[provider], "trunk")
     assert not [value for value in values if value in scripts]
     assert other.commit in second.prepare.env.values()
     assert "$(" not in scripts and "${{" not in scripts

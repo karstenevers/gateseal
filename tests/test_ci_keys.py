@@ -37,7 +37,7 @@ RUNNER = {
         'pool = "linux \\"agents\\": x64"\n',
         {
             "name": 'linux "agents": x64',
-            "demands": ["Agent.OS -equals Linux", "Agent.OSArchitecture -equals X64"],
+            "demands": ["Agent.OS -equals Linux"],
         },
     ),
     "github": (

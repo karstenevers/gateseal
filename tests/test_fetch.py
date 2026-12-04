@@ -193,7 +193,7 @@ def test_a_release_binary_needs_mise(selected, installers):
     assert installers.pre_commit.calls() == []
 
 
-@pytest.mark.parametrize("found", [None, "linux-arm64"])
+@pytest.mark.parametrize("found", [None, "plan9-mips"])
 def test_a_machine_without_an_archive_stops_before_any_download(
     selected, installers, monkeypatch, found
 ):
@@ -206,7 +206,7 @@ def test_a_machine_without_an_archive_stops_before_any_download(
     )
     assert failed.next_step == (
         f"Run the checks on a machine that {name} has an archive for: "
-        "linux-x64, macos-arm64."
+        "linux-arm64, linux-x64, macos-arm64."
     )
     assert installers.mise.calls() == installers.pre_commit.calls() == []
 

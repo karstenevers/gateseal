@@ -117,7 +117,7 @@ def archive(name):
     return tar_gz(("README.md", b"Betterleaks\n"), ("betterleaks", name.encode()))
 
 
-def release(root, version, platforms=("linux_x64", "darwin_arm64")):
+def release(root, version, platforms=("linux_arm64", "linux_x64", "darwin_arm64")):
     """Publish fake Betterleaks archives of version and their checksums.txt."""
     directory = root / RELEASES / f"v{version}"
     directory.mkdir(parents=True, exist_ok=True)
@@ -135,7 +135,7 @@ def audit_release(root, version):
     directory = root / AUDIT_RELEASES / f"v{version}"
     directory.mkdir(parents=True)
     lines = []
-    for platform in ("linux_amd64", "darwin_arm64"):
+    for platform in ("linux_arm64", "linux_amd64", "darwin_arm64"):
         name = f"osv-scanner_{platform}"
         (directory / name).write_bytes(name.encode())
         lines.append(f"{hashlib.sha256(name.encode()).hexdigest()}  {name}")
