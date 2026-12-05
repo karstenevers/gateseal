@@ -17,6 +17,7 @@ from gateseal.tools.model import Catalog, ToolUse
 CATALOG = Catalog("1.9.0", {"1.9.0": {}}, {})
 
 RELEASE = "https://github.com/betterleaks/betterleaks/releases/download/v1.9.0/"
+ARM = RELEASE + "betterleaks_1.9.0_linux_arm64.tar.gz"
 LINUX = RELEASE + "betterleaks_1.9.0_linux_x64.tar.gz"
 MACOS = RELEASE + "betterleaks_1.9.0_darwin_arm64.tar.gz"
 
@@ -51,7 +52,7 @@ def published(**replaced):
                 ("betterleaks", f"{platform} program".encode()),
             ),
         )
-        for platform, url in (("linux", LINUX), ("macos", MACOS))
+        for platform, url in (("arm", ARM), ("linux", LINUX), ("macos", MACOS))
     }
     listing = "".join(
         f"{sha(data)}  {url.rsplit('/', 1)[1]}\n" for url, data in archives.items()
@@ -97,8 +98,12 @@ def test_a_checked_executable_records_its_program_in_each_archive():
     assert {
         platform: archive["executable_sha256"]
         for platform, archive in record["platforms"].items()
-    } == {"linux-x64": sha(b"linux program"), "macos-arm64": sha(b"macos program")}
-    assert sorted(downloaded) == sorted([RELEASE + "checksums.txt", LINUX, MACOS])
+    } == {
+        "linux-arm64": sha(b"arm program"),
+        "linux-x64": sha(b"linux program"),
+        "macos-arm64": sha(b"macos program"),
+    }
+    assert sorted(downloaded) == sorted([RELEASE + "checksums.txt", ARM, LINUX, MACOS])
 
 
 @pytest.mark.parametrize(
@@ -128,7 +133,7 @@ def test_the_last_member_of_the_program_name_is_the_program():
 def test_a_recorded_program_is_kept_without_a_download():
     files = published()
     record, _ = lock(files)
-    archives = {url: b"gone" for url in (LINUX, MACOS)}
+    archives = {url: b"gone" for url in (ARM, LINUX, MACOS)}
     kept, downloaded = lock(files | archives, record)
     assert (kept, downloaded) == (record, [RELEASE + "checksums.txt"])
 
@@ -142,7 +147,7 @@ def test_a_record_without_the_program_downloads_only_to_read_it():
     completed, downloaded = lock(files, unchecked)
     assert (completed, sorted(downloaded)) == (
         record,
-        sorted([RELEASE + "checksums.txt", LINUX, MACOS]),
+        sorted([RELEASE + "checksums.txt", ARM, LINUX, MACOS]),
     )
 
 

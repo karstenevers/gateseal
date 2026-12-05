@@ -19,6 +19,7 @@ archive = "gitleaks_{version}_{platform}.tar.gz"
 checksums = "gitleaks_{version}_checksums.txt"
 
 [source.platforms]
+linux-arm64 = "linux_arm64"
 linux-x64 = "linux_x64"
 macos-arm64 = "darwin_arm64"
 

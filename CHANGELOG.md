@@ -9,6 +9,13 @@ change the manifest, policy or lock format, and its entry says how to move.
 
 ### Added
 
+- gateseal runs on Linux on arm64 with glibc. A commit, `gateseal fetch` and
+  the CI gate work there, and a `release-binary` definition may map
+  `linux-arm64`. To run the gate on an arm64 runner, name it with the
+  existing `runs_on` or `pool` key. The bundled policy records the arm64
+  archives of Betterleaks, OSV-Scanner and Node. A team policy locked before
+  this release keeps loading; run `gateseal policy lock` in it to add the
+  arm64 archives.
 - A Node project can generate code before its checks, such as a Prisma
   client or GraphQL types, without a commit of the generated files. Set
   `generate = ["prisma", "generate"]` in a `[node]` table of the Manifest.

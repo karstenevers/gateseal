@@ -39,12 +39,12 @@ A history scan can report a secret that a later commit removed. Rotate a real cr
 
 A hosted machine meets them. A runner or agent of your own needs:
 
-- Linux on x86-64 with glibc.
+- Linux on x86-64 or arm64, with glibc.
 - bash, curl, tar, sha256sum, and Git 2.54.0 or later.
 - Network access to GitHub for uv, mise, gateseal and the hook repositories.
 - Network access to `api.osv.dev` if the repository selects `python-audit` or `typescript-audit`. Behind a proxy, set `HTTPS_PROXY` in the job.
 
-On another system or architecture, the first step stops and names this requirement.
+On another machine, the first step stops and names the supported machines. To run the gate on an arm64 runner, name it with `runs_on` on GitHub, such as `ubuntu-24.04-arm`, or with `pool` on Azure Pipelines.
 
 The checks of a job run as the user of the runner or agent. Use a machine that keeps state between jobs only for code that you trust. Run pull requests from outside contributors on hosted machines, or on machines that start fresh for each job.
 

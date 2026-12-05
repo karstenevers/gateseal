@@ -56,7 +56,7 @@ With this expiration, each pull request is checked against the newest target bra
 Add keys to `[ci]`, such as `branches`, `schedule` or `timeout_minutes`. Then run `gateseal configure` and commit the changed files. [Manifest and Lock](policy-contract.md#ci) explains each key. Two notes for Azure Pipelines:
 
 - Pull request checks come from the build validation policy, not from `branches`.
-- An agent of the `pool` must run Linux on x64 and meet the [machine requirements](ci-gate.md#machine-requirements).
+- An agent of the `pool` must meet the [machine requirements](ci-gate.md#machine-requirements).
 
 These keys need gateseal 0.3.0 or later. Move the repository to it with `gateseal upgrade` first.
 

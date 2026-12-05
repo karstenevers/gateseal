@@ -62,65 +62,65 @@ TYPED_LINT = {
 GOLDEN = {
     ("hygiene",): {
         "gateseal.lock": (
-            "44f2145d043b72af4b2ed5463d3859f389e8b046f511deed448139517a8997fc"
+            "1365d0c8693eb701be2bcc9fc21e026c518d04802e67fda78ac2e38a0a5a2086"
         ),
         CONFIG: "8c5cad35ae3a2f3e9090967cbb3bf10153977d424e757041c4a4b341cf7b037b",
     },
     ("hygiene", CI): {
         "gateseal.lock": (
-            "ff2f2e511ed34ed4ab0b620033f16eb151a87fef089f647430a1574a04e17e14"
+            "d1b06bf80fc3bfdcc43c2e891ea74eb31d63df82d02ff247ad77f9f13d17e3cf"
         ),
         CONFIG: "8c5cad35ae3a2f3e9090967cbb3bf10153977d424e757041c4a4b341cf7b037b",
-        WORKFLOW: "263c4d035a50a7f4c9bf3657977e676b0ff5bc998daa0a7b4dc9e8e6c6138a9a",
+        WORKFLOW: "70e1efc6d855f1a9796ee9d28c66c6afa71c9b5fdd34eb45b669978abd25b23c",
     },
     ("hygiene", "python"): {
         "gateseal.lock": (
-            "9f168e30d158d062282c5cb7f8e45e8468b819d5c127ade47c50aab0cca2d212"
+            "5bc58d3c19505a42cfd9cb396104ff81d3ed46a390466ff8ecb32f193e52264e"
         ),
         CONFIG: "236167f59d52dffe1396b17fcd41d294855e7f02d2b642ec8302d49ba761eaa7",
         **PYTHON,
     },
     ("hygiene", "secrets"): {
         "gateseal.lock": (
-            "ddc8f069c826dbdd43f6caa69579eeea134d40145646f82de52e18b9900c6ff0"
+            "704e2835dcd96570e72abff1e2b0703b60ae1a5724d29feebceab15f8035fb55"
         ),
-        CONFIG: "37382b79b644e6eddcc574268eea858d24d3aedf841071c4d200eff8a779e813",
+        CONFIG: "f31aca44b0c02a449c1de90e0f46fbded1b9a5532486d90e868730abf8edf134",
         **SECRETS,
     },
     ("hygiene", "secrets", BETTERLEAKS_1_8): {
         "gateseal.lock": (
-            "0299f2a923f4dcda8e059bf786cc21e05c4527e3f46036189f252e4742b9e13d"
+            "3bcab59b25dd9f9465fee980df6e5d7c2d0b1cb371a483c94543cf31c2ce993f"
         ),
-        CONFIG: "11961c1b20fc0c5bd290e7d76bf99f3e3e048a7e7facc671fc7ab9e683d90251",
+        CONFIG: "bb3dee87afd30b8a21f7c952c8e7d8b34bf8acfd8b961b08102c6369bc9232e9",
         **SECRETS,
     },
     ("hygiene", "python", "secrets"): {
         "gateseal.lock": (
-            "1c440017974241ac5547a19dbfe346c1ac0cb6ad955b76648de56916fd6b130a"
+            "1bee0fea4c089d24cb13d8dcf24a1ea613f467c3d225ec0836f28c5673e4ff8c"
         ),
-        CONFIG: "e24f68c3866a967b197d4f863f58a90cdc986221bc26d4c080e359dac264b2a7",
+        CONFIG: "59057153c102b7526231d782a3b8eea7eceb6945d6900deb6ad4afafe1441d28",
         **PYTHON,
         **SECRETS,
     },
     ("hygiene", "python", "secrets", BETTERLEAKS_1_8): {
         "gateseal.lock": (
-            "b6bbe2344c9256a08c13980cee2c10640667857883721d4536bb47d44b7d3d5f"
+            "855bb4a187c55e38965f582813d720836818ab8642df5b4340c331c236596204"
         ),
-        CONFIG: "ac9c680e62a7426b1e4b3c2d74ea94190542465bfb97582b4dbff55e182f9427",
+        CONFIG: "d07da382990355de7c3efdda229d8bf35241ca3e45379bb45fd43c78dad40d65",
         **PYTHON,
         **SECRETS,
     },
     ("hygiene", "python", "secrets", EXCLUDE): {
         "gateseal.lock": (
-            "0cfae588380ca1d909dd7298faa031bb9e489f5a86f3f3e1a83123a743d2e905"
+            "bbd7a6b7511b25af260c9d881c674604cea39b0848d3c431d125ff250e8ebc06"
         ),
-        CONFIG: "6707e55f53944a8c929a28ef17e7c13fe28d6e414f735c9714b4c20b4ee51fc4",
+        CONFIG: "f72fcf4d2562a687f873bdbbea1e2f91178720470a922bf63ba8b2cd8971b3b4",
         **PYTHON,
         **SECRETS,
     },
     ("hygiene", "python", "python-types"): {
         "gateseal.lock": (
-            "726f8c5f4bc8926af3087b5f9b258d5e3a6fe66798c13d86d7d36434d42461dd"
+            "8c117faccb3ffc6df4d00cd221b6c5a20fb16de9d5963b1fe57c61995c3b45d9"
         ),
         CONFIG: "4cf07b2f0a246da78625c58be61c1f1557590ae4ce31e8a746a1a4cb611571c1",
         PYRIGHT: "e54cf168d05c0ce31ddcfb8ce904805d82e00a49db243f98ba7e23de2d312684",
@@ -128,14 +128,14 @@ GOLDEN = {
     },
     ("hygiene", "typescript"): {
         "gateseal.lock": (
-            "1a6d050e6e80e73b662f52853bb1da57fcb77b6584d8e5e1719460919d375e71"
+            "fac3b786863f986e614db1da034f05896621caf7b08055cecfa5a005782ac79a"
         ),
         CONFIG: "b96d91315461442585f300d9272d6317dbaf0bdff8b2f9ba4ddc5b218d340a6c",
         **TYPESCRIPT,
     },
     ("hygiene", "typescript", "typescript-types"): {
         "gateseal.lock": (
-            "d6898ee7fefc5e7bfcd10a7b9e0dc67dc996f11eda045d593307cff2371de1fa"
+            "c9e24886ac2c47dc66d98b9d4b4c0caabaabc21d6aa63ed64c6b44c89cac3598"
         ),
         CONFIG: "45e7fd010427200b9b51552cb144cb75b6f78b4e8de4182f854b5d51d5b7f840",
         **TYPESCRIPT,
@@ -148,9 +148,9 @@ GOLDEN = {
         "typescript-unused",
     ): {
         "gateseal.lock": (
-            "b71695e49cf4559fbb49bbe640487f2df070e2c9e67594e9d776d3d7adeef47e"
+            "bf31d95379c8046a1dd36f384a5cb1dbb5cf5e144d54424597ae9e5043a23b56"
         ),
-        CONFIG: "b6e9536f0b68aad704cf8595795cab17bedd7ee78b0ad90ccbd71550c44410e0",
+        CONFIG: "d865b9158cd502f6481c9e9e159cef4340dc1a4c403df3cf097ebb98ac8941a5",
         ".gateseal/knip.toml": (
             "1532542f0473c9389fedad794667a0bcdf26d374902a05bba6bfd571929d79b7"
         ),
@@ -164,7 +164,7 @@ GOLDEN = {
     },
     ("hygiene", "typescript-vitest", "typescript-crap", "typescript-mutation"): {
         "gateseal.lock": (
-            "684dabb7d163e5f84b505b17eb25c031e35601a8296b6861bb8bbb9ab5d352b0"
+            "f8f76d69aa5dad73606bee3f33afdc412d9a28a181c52707921c2ab4ea855095"
         ),
         CONFIG: ("3b29b19a6fbf4e1846a12c23fb20ae8c9581e86165f94b8e6a5a14edf269d2ae"),
         ".gateseal/crap-typescript.toml": (
@@ -179,7 +179,7 @@ GOLDEN = {
     },
     ("hygiene", "typescript-jest", "typescript-crap"): {
         "gateseal.lock": (
-            "579f55f0ca80c4849d8f7d43a581e97658368ca10f28ea630ee39613f0891c72"
+            "124754b905ec8191f966d0fa5252403d528a44a74387897a3bdcfd8bacc7f8bd"
         ),
         CONFIG: ("3f910e2a472fe58277b0cac78cf930a4a9dd294d9a662fdaf251280725e9559c"),
         ".gateseal/crap-typescript.toml": (
@@ -191,7 +191,7 @@ GOLDEN = {
     },
     ("hygiene", "typescript", "typescript-typed-lint"): {
         "gateseal.lock": (
-            "e04bf270f7bd2b339a66a5cc7886d4244e8f560b7c4b53ff91ddbf197a87e751"
+            "bebe79bd93ba8c389fdaa50ed800b119509dcd4e6efb83c31c55e7b54cfc0604"
         ),
         CONFIG: "8753553e9380db267619de84e9e8e4e601ee82c1fb47c1532af2b819b0054cf5",
         **TYPESCRIPT,

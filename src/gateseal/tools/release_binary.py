@@ -44,10 +44,10 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, TypeGuard
 
+from gateseal import platforms as machines
 from gateseal.compiler_release import GatesealPin
 from gateseal.diagnostics import GatesealError
 from gateseal.managed_files import LOCK
-from gateseal.platforms import TARGETS
 from gateseal.processes import execute
 from gateseal.tools.mise import (
     MINIMUM_MISE,
@@ -153,7 +153,7 @@ class ReleaseBinary:
         records: Mapping[str, object],
         node: Node | None,
     ) -> BinaryTool:
-        """Read each version's archives, one for every platform, from its record."""
+        """Read each version's archives, one per recorded platform, from its record."""
         executable = definition.executable
         if executable is None:
             raise GatesealError(
@@ -253,12 +253,15 @@ class ReleaseBinary:
     ) -> dict[str, Archive]:
         """Validate one version's archive records, which must be the derived ones.
 
-        Every platform the definition names needs a record; a record for
-        another fails as policy_lock_stale, since gateseal policy lock drops it.
+        A record of no platform, or of one the definition does not name, fails
+        as policy_lock_stale, since gateseal policy lock rewrites the records.
+        A platform without a record stays readable, so a policy locked before
+        that machine had a row keeps working, and gateseal fetch names the
+        machines it has.
         """
         field = f"components.{name}.versions.{version}"
         records = mapping(fields(record, {"platforms"}, field)["platforms"], field)
-        if set(records) != set(self.platforms):
+        if not records or not set(records) <= set(self.platforms):
             raise lock_failure(
                 "policy_lock_stale",
                 f"policy.lock records {name} {version} for "
@@ -363,7 +366,7 @@ def parse_source(value: object, field: str) -> ReleaseBinary:
     table = fields(
         value, {"repository", "tag", "archive", "checksums", "platforms"}, field
     )
-    supported = set(TARGETS.values())
+    supported = set(machines.names())
     platforms: dict[str, str] = {}
     for platform, name in mapping(table["platforms"], f"{field}.platforms").items():
         if platform not in supported:

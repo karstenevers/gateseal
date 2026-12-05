@@ -25,6 +25,10 @@ SECRET = "AKIA" + "Q7XK2M9P4R8T6W3Z"
 RELEASES = "https://github.com/gitleaks/gitleaks/releases/download"
 ARCHIVES = {
     "8.30.0": {
+        "linux-arm64": (
+            "linux_arm64",
+            "b4cbbb6ddf7d1b2a603088cd03a4e3f7ce48ee7fd449b51f7de6ee2906f5fa2f",
+        ),
         "linux-x64": (
             "linux_x64",
             "79a3ab579b53f71efd634f3aaf7e04a0fa0cf206b7ed434638d1547a2470a66e",
@@ -35,6 +39,10 @@ ARCHIVES = {
         ),
     },
     "8.30.1": {
+        "linux-arm64": (
+            "linux_arm64",
+            "e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080",
+        ),
         "linux-x64": (
             "linux_x64",
             "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb",

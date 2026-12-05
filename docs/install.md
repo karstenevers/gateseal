@@ -24,7 +24,7 @@ uv tool install "gateseal==VERSION"
 | pre-commit | 4.7.0 or later for commits when installed separately. |
 | mise | 2026.10.19 or later for release binaries such as Betterleaks, and for tools from npm such as ESLint. These need no Node or npm on the machine. |
 
-gateseal supports macOS on arm64 and Linux on x86-64 with glibc. It does not support Windows. WSL, Intel Mac, Linux on arm64, and Linux with musl are not tested. Git submodules are not covered.
+gateseal supports macOS on arm64, and Linux on x86-64 or arm64 with glibc. It does not support Windows. WSL, Intel Mac, and Linux with musl are not tested. Git submodules are not covered.
 
 ## Set up pre-commit on this machine
 

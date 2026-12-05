@@ -11,7 +11,7 @@ on:
         type: choice
         # macOS runs on pushes, pull requests and the schedule, never by hand, so a
         # copy of this repository never starts one.
-        options: [ubuntu-latest, windows-latest]
+        options: [ubuntu-latest, ubuntu-24.04-arm, windows-latest]
         default: ubuntu-latest
   schedule:
     - cron: "43 4 * * 1"
@@ -35,7 +35,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.os && format('["{0}"]', inputs.os) || '["ubuntu-latest", "macos-latest"]') }}
+        os: ${{ fromJSON(inputs.os && format('["{0}"]', inputs.os) || '["ubuntu-latest", "ubuntu-24.04-arm", "macos-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 35
     steps:
@@ -61,7 +61,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .pytest_cache/d/mise-downloads
-          key: mise-downloads-${{ runner.os }}-${{ hashFiles('src/gateseal/data/reference/policy.lock', 'tests/test_gitleaks_policy.py') }}
+          key: mise-downloads-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('src/gateseal/data/reference/policy.lock', 'tests/test_gitleaks_policy.py') }}
       - name: Test built wheels and real hooks
         run: uv run pytest tests -n auto -m 'not network' -q
 
@@ -91,7 +91,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .pytest_cache/d/mise-downloads
-          key: mise-downloads-${{ runner.os }}-${{ hashFiles('src/gateseal/data/reference/policy.lock', 'tests/test_gitleaks_policy.py') }}
+          key: mise-downloads-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('src/gateseal/data/reference/policy.lock', 'tests/test_gitleaks_policy.py') }}
       - name: Test every layer under coverage
         env:
           # A fine-grained token that reads only karstenevers/gateseal-fixtures.

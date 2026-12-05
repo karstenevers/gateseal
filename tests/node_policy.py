@@ -18,6 +18,7 @@ from test_team_tools import team
 
 VERSION = "24.22.3"
 DIST = f"https://nodejs.org/dist/v{VERSION}/"
+ARM = f"node-v{VERSION}-linux-arm64.tar.gz"
 LINUX = f"node-v{VERSION}-linux-x64.tar.gz"
 MACOS = f"node-v{VERSION}-darwin-arm64.tar.gz"
 SHASUMS = DIST + "SHASUMS256.txt"
@@ -93,6 +94,7 @@ def node_files(version=VERSION):
     base = f"https://nodejs.org/dist/v{version}/"
     names = (
         f"node-v{version}-darwin-arm64.tar.gz",
+        f"node-v{version}-linux-arm64.tar.gz",
         f"node-v{version}-linux-x64.tar.gz",
     )
     files = {base + name: f"{name} bytes".encode() for name in names}
@@ -113,6 +115,7 @@ def node_record(version=VERSION):
                 "url": f"{base}node-v{version}-{name}.tar.gz",
             }
             for platform, name in (
+                ("linux-arm64", "linux-arm64"),
                 ("linux-x64", "linux-x64"),
                 ("macos-arm64", "darwin-arm64"),
             )

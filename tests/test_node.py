@@ -9,12 +9,10 @@ import json
 
 import pytest
 from gateseal import authoring, upgrade
-from gateseal.platforms import TARGETS
 from gateseal.policy import load_policy_tree
 from gateseal.tools.mise import mise_request
 from gateseal.tools.model import MissingUpstream
 from gateseal.tools.node import (
-    ARCHIVES,
     Node,
     NodeArchive,
     Tree,
@@ -26,6 +24,7 @@ from gateseal.tools.node import (
 from gateseal.tools.release_binary import checked_programs
 from gateseal.validation import canonical
 from node_policy import (
+    ARM,
     DIST,
     LINUX,
     MACOS,
@@ -45,14 +44,10 @@ from test_lock_configure import refused
 from test_team_tools import POLICY, consumer, hook_tool, team, upstream  # noqa: F401
 
 
-def test_node_has_an_archive_for_every_platform_gateseal_supports():
-    assert set(ARCHIVES) == set(TARGETS.values())
-
-
 def test_policy_lock_checks_each_archive_against_the_checksum_file():
     served = Releases(node_files())
     assert lock_node(VERSION, None, served) == node_record()
-    assert served.downloaded == [SHASUMS, DIST + LINUX, DIST + MACOS]
+    assert served.downloaded == [SHASUMS, DIST + ARM, DIST + LINUX, DIST + MACOS]
 
 
 def test_a_recorded_archive_is_kept_without_a_download():
@@ -64,12 +59,12 @@ def test_a_recorded_archive_is_kept_without_a_download():
 def test_a_record_of_another_node_is_dropped():
     served = Releases(node_files())
     assert lock_node(VERSION, node_record("24.22.2"), served) == node_record()
-    assert served.downloaded == [SHASUMS, DIST + LINUX, DIST + MACOS]
+    assert served.downloaded == [SHASUMS, DIST + ARM, DIST + LINUX, DIST + MACOS]
 
 
 def test_a_recorded_platform_that_gateseal_does_not_prepare_is_dropped():
     recorded = node_record()
-    recorded["platforms"]["linux-arm64"] = {"sha256": "0" * 64, "url": "x"}
+    recorded["platforms"]["plan9-mips"] = {"sha256": "0" * 64, "url": "x"}
     served = Releases(node_files())
     assert lock_node(VERSION, recorded, served) == node_record()
     assert served.downloaded == [SHASUMS]
@@ -118,7 +113,7 @@ def test_a_release_without_a_checksum_file_is_missing():
 def test_a_checksum_file_that_lists_no_archive_fails():
     files = node_files()
     files[SHASUMS] = b"\n".join(
-        line for line in files[SHASUMS].splitlines() if b"linux" not in line
+        line for line in files[SHASUMS].splitlines() if b"linux-x64" not in line
     )
     failure = refused(lock_node, VERSION, None, Releases(files))
     assert failure.code == "upstream_checksum_missing"
@@ -155,7 +150,9 @@ def test_a_record_reads_back_as_the_node_that_starts_programs():
     request = mise_request("node", VERSION, node.platforms)
     assert request.startswith("http:node-")
     assert request.endswith(
-        f"[platforms_linux_x64_url={DIST}{LINUX},platforms_linux_x64_checksum="
+        f"[platforms_linux_arm64_url={DIST}{ARM},platforms_linux_arm64_checksum="
+        f"sha256:{record['linux-arm64']['sha256']},"
+        f"platforms_linux_x64_url={DIST}{LINUX},platforms_linux_x64_checksum="
         f"sha256:{record['linux-x64']['sha256']},platforms_macos_arm64_url="
         f"{DIST}{MACOS},platforms_macos_arm64_checksum="
         f"sha256:{record['macos-arm64']['sha256']}]@{VERSION}"
@@ -388,15 +385,21 @@ def test_a_record_of_another_node_or_other_platforms_is_stale():
     failure = stale("24.22.4", node_record())
     assert failure.code == "policy_lock_stale"
     assert str(failure) == (
-        f"policy.lock records node {VERSION} for linux-x64, macos-arm64, but "
-        "gateseal prepares node 24.22.4, which policy.toml pins, for linux-x64, "
-        "macos-arm64."
+        f"policy.lock records node {VERSION} for linux-arm64, linux-x64, "
+        "macos-arm64, but gateseal prepares node 24.22.4, which policy.toml "
+        "pins, for linux-arm64, linux-x64, macos-arm64."
     )
     record = node_record()
-    del record["platforms"]["linux-x64"]
+    record["platforms"]["plan9-mips"] = record["platforms"]["linux-x64"]
     assert stale(VERSION, record).code == "policy_lock_stale"
     record["platforms"] = {}
     assert "for no platform, but" in str(stale(VERSION, record))
+
+
+def test_a_record_locked_before_a_machine_had_a_row_still_reads():
+    record = node_record()
+    del record["platforms"]["linux-arm64"]
+    assert set(read_node(VERSION, record).platforms) == {"linux-x64", "macos-arm64"}
 
 
 @pytest.mark.parametrize(

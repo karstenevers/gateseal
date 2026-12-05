@@ -18,6 +18,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 
+from gateseal import platforms
 from gateseal.diagnostics import GatesealError
 from gateseal.npm_tool import NODE
 from gateseal.tools.mise import MINIMUM_MISE, check_archive, read_checksums
@@ -38,15 +39,6 @@ DIST = "https://nodejs.org/dist/v{version}"
 
 CHECKSUMS = "SHASUMS256.txt"
 """The release's checksum file, in sha256sum's format."""
-
-ARCHIVES: Mapping[str, str] = {
-    "linux-x64": "node-v{version}-linux-x64.tar.gz",
-    "macos-arm64": "node-v{version}-darwin-arm64.tar.gz",
-}
-"""Each mise platform that gateseal prepares Node for, and its archive's name.
-
-Its keys are platforms.TARGETS' values.
-"""
 
 EXECUTABLE = "bin/node"
 """The program in Node's install, as the Lock records it for each platform."""
@@ -131,7 +123,7 @@ class NodeArchive:
 
 @dataclass(frozen=True)
 class Node:
-    """The policy's Node at its pinned version, with an archive for each of ARCHIVES."""
+    """The policy's Node at its pinned version, with an archive per recorded machine."""
 
     version: str
     platforms: Mapping[str, NodeArchive]
@@ -157,30 +149,38 @@ class Node:
 
 
 def archive_url(version: str, platform: str) -> str:
-    """Return the URL of version's archive for a mise platform of ARCHIVES."""
-    archive = ARCHIVES[platform].format(version=version)
+    """Return the URL of version's archive for a supported machine."""
+    archive = platforms.row(platform).node.format(version=version)
     return f"{DIST.format(version=version)}/{archive}"
 
 
 def read_node(version: str, record: object) -> Node:
     """Return the Node that policy.toml pins, from its Policy Lock record.
 
-    A record of another version or another set of platforms fails with
-    policy_lock_stale, since gateseal policy lock rewrites both. Any other
-    flaw fails with invalid_field.
+    A record of another version, of no machine, or of a machine that gateseal
+    does not support, fails with policy_lock_stale, since gateseal policy lock
+    rewrites the record. A record that lacks a supported machine stays
+    readable, so a policy locked before that machine had a row keeps working,
+    and gateseal fetch names the machines it has. Any other flaw fails with
+    invalid_field.
     """
     found = fields(record, {"version", "platforms"}, NAME)
-    platforms = mapping(found["platforms"], f"{NAME}.platforms")
-    if found["version"] != version or set(platforms) != set(ARCHIVES):
+    recorded = mapping(found["platforms"], f"{NAME}.platforms")
+    supported = platforms.names()
+    if (
+        found["version"] != version
+        or not recorded
+        or not set(recorded) <= set(supported)
+    ):
         raise lock_failure(
             "policy_lock_stale",
             f"policy.lock records node {found['version']} for "
-            f"{', '.join(sorted(platforms)) or 'no platform'}, but gateseal "
+            f"{', '.join(sorted(recorded)) or 'no platform'}, but gateseal "
             f"prepares node {version}, which policy.toml pins, for "
-            f"{', '.join(sorted(ARCHIVES))}.",
+            f"{', '.join(sorted(supported))}.",
         )
     archives: dict[str, NodeArchive] = {}
-    for platform, value in sorted(platforms.items()):
+    for platform, value in sorted(recorded.items()):
         at = f"{NAME}.platforms.{platform}"
         entry = fields(value, {"url", "sha256"}, at)
         url = archive_url(version, platform)
@@ -209,12 +209,13 @@ def lock_node(version: str, recorded: object, upstream: Upstream) -> dict[str, o
             version,
         )
     listed = read_checksums(listing)
-    platforms = {
-        platform: _listed(listed, version, platform) for platform in sorted(ARCHIVES)
+    archives = {
+        platform: _listed(listed, version, platform)
+        for platform in sorted(platforms.names())
     }
-    record: dict[str, object] = {"platforms": platforms, "version": version}
+    record: dict[str, object] = {"platforms": archives, "version": version}
     kept = _kept(recorded, version, source, record)
-    for platform, archive in platforms.items():
+    for platform, archive in archives.items():
         if platform not in kept:
             check_archive(
                 upstream, archive["url"], archive["sha256"], NAME, version, source

@@ -19,6 +19,7 @@ archive = "osv-scanner_{platform}"
 checksums = "osv-scanner_SHA256SUMS"
 
 [source.platforms]
+linux-arm64 = "linux_arm64"
 linux-x64 = "linux_amd64"
 macos-arm64 = "darwin_arm64"
 

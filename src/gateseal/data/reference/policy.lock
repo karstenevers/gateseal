@@ -4,6 +4,12 @@
       "versions": {
         "1.10.1": {
           "platforms": {
+            "linux-arm64": {
+              "executable": "betterleaks",
+              "executable_sha256": "a83657a5747c35ed35e0ef9a8a3d60ded4b29713e27856c2fbe7c63a1b972cb0",
+              "sha256": "62a63199f9f61a6b5e5a6f58f048493db20fbc8c770014f4d903a4d97886e1bf",
+              "url": "https://github.com/betterleaks/betterleaks/releases/download/v1.10.1/betterleaks_1.10.1_linux_arm64.tar.gz"
+            },
             "linux-x64": {
               "executable": "betterleaks",
               "executable_sha256": "506082605cad984abd6ecf979a5f00fd6d701bc3ab2104a6029b1d068b3e320c",
@@ -20,6 +26,12 @@
         },
         "1.8.0": {
           "platforms": {
+            "linux-arm64": {
+              "executable": "betterleaks",
+              "executable_sha256": "0859f981084f722bc3f284903dcb876236163a4224442cf6ac9ef75edde7653d",
+              "sha256": "6b32c4672af06a56f0bbb02302c5e78af8c9ccbc5861d8f2bce566f45fd545e2",
+              "url": "https://github.com/betterleaks/betterleaks/releases/download/v1.8.0/betterleaks_1.8.0_linux_arm64.tar.gz"
+            },
             "linux-x64": {
               "executable": "betterleaks",
               "executable_sha256": "a6b1e16132a59f18dafffd3a1922c32b2bb3cfa426b234f4cb90a4864023c593",
@@ -36,6 +48,12 @@
         },
         "1.9.0": {
           "platforms": {
+            "linux-arm64": {
+              "executable": "betterleaks",
+              "executable_sha256": "488e0aa9f34e4144c70ba58ab83f1cda11fb4a5f84897b513e55b2afe71b7e8a",
+              "sha256": "1d39116e0a58dc94574715e2aa12a2dbd5062f193eee3fec011fef6ba06bd13b",
+              "url": "https://github.com/betterleaks/betterleaks/releases/download/v1.9.0/betterleaks_1.9.0_linux_arm64.tar.gz"
+            },
             "linux-x64": {
               "executable": "betterleaks",
               "executable_sha256": "0ace40b41652344608f89967fe93c6caf4faae9a4df20423632c7efb02a4d4e1",
@@ -329,6 +347,11 @@
       "versions": {
         "2.7.1": {
           "platforms": {
+            "linux-arm64": {
+              "executable": "osv-scanner",
+              "sha256": "983d22fbad9724514e3fcc6acc83b5fa64c5ffa6b0d9f510028f22c1b223ff81",
+              "url": "https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_linux_arm64"
+            },
             "linux-x64": {
               "executable": "osv-scanner",
               "sha256": "fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8",
@@ -429,6 +452,10 @@
   "generated_by": "gateseal policy lock",
   "node": {
     "platforms": {
+      "linux-arm64": {
+        "sha256": "261af2af250dfd7e9f25cf151d1b2713a0adf8f10a9ad116c4947f68627affe8",
+        "url": "https://nodejs.org/dist/v24.22.3/node-v24.22.3-linux-arm64.tar.gz"
+      },
       "linux-x64": {
         "sha256": "061ec3e3062115705b56b51fa9cc330ab50d34b6969387d4e4b1a50c6809acc2",
         "url": "https://nodejs.org/dist/v24.22.3/node-v24.22.3-linux-x64.tar.gz"

@@ -69,8 +69,12 @@ RUNNING = ("TF_BUILD", "True")
 
 RUNNER_KEY = "pool"
 
-DEMANDS = ["Agent.OS -equals Linux", "Agent.OSArchitecture -equals X64"]
-"""What a self-hosted agent in a mixed pool must offer to run the job."""
+DEMANDS = ["Agent.OS -equals Linux"]
+"""What a self-hosted agent in a mixed pool must offer to run the job.
+
+A demand cannot name more than one architecture, so the first step of the job
+checks the architecture and names the supported machines.
+"""
 
 
 def runner(value: object) -> tuple[str, ...]:

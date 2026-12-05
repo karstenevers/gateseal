@@ -160,9 +160,12 @@ def test_a_hook_starts_its_release_binary_through_mise_with_every_archive(tmp_pa
         ("unsupported", True)
     ]
     archives = bundled_archives()
-    linux, macos = archives["linux-x64"], archives["macos-arm64"]
+    arm, linux = archives["linux-arm64"], archives["linux-x64"]
+    macos = archives["macos-arm64"]
     betterleaks = request(
         "betterleaks",
+        f"platforms_linux_arm64_url={arm['url']},"
+        f"platforms_linux_arm64_checksum=sha256:{arm['sha256']},"
         f"platforms_linux_x64_url={linux['url']},"
         f"platforms_linux_x64_checksum=sha256:{linux['sha256']},"
         f"platforms_macos_arm64_url={macos['url']},"
@@ -218,31 +221,42 @@ def test_a_choice_between_two_hooks_of_a_release_binary_runs_one(
     assert lock["native_artifacts"]["gitleaks"]["version"] == "8.30.0"
 
 
-@pytest.mark.parametrize(
-    "kept,recorded",
-    [((), "no platform"), (("linux-x64",), "linux-x64")],
-    ids=["none", "one of two"],
-)
-def test_policy_lock_records_every_platform_the_definition_names(
-    tmp_path, kept, recorded
-):
+def with_betterleaks_platforms(tmp_path, change):
+    """Return the bundled policy's copy with Betterleaks 1.9.0's records changed."""
     root = copied(tmp_path)
 
-    def drop(components):
-        platforms = components["betterleaks"]["versions"]["1.9.0"]["platforms"]
-        for platform in set(platforms) - set(kept):
-            del platforms[platform]
+    def edit_platforms(components):
+        change(components["betterleaks"]["versions"]["1.9.0"]["platforms"])
 
-    edit_lock(root, drop)
+    edit_lock(root, edit_platforms)
+    return root
+
+
+@pytest.mark.parametrize(
+    "change,recorded",
+    [
+        (lambda platforms: platforms.clear(), "no platform"),
+        (
+            lambda platforms: platforms.update(plan9=platforms["linux-x64"]),
+            "linux-arm64, linux-x64, macos-arm64, plan9",
+        ),
+    ],
+    ids=["none", "unknown platform"],
+)
+def test_a_record_of_no_platform_or_another_one_is_stale(tmp_path, change, recorded):
     with pytest.raises(GatesealError) as failure:
-        load_policy_tree(root)
+        load_policy_tree(with_betterleaks_platforms(tmp_path, change))
     assert failure.value.code == "policy_lock_stale"
-    message = str(failure.value)
-    assert recorded in message
-    # The recorded platforms, then the two the definition names.
-    assert message.count("linux-x64") == len(kept) + 1
-    assert message.count("macos-arm64") == 1
+    assert f"records betterleaks 1.9.0 for {recorded}, but" in str(failure.value)
     assert "gateseal policy lock" in failure.value.next_step
+
+
+def test_a_record_locked_before_a_machine_had_a_row_still_loads(tmp_path):
+    root = with_betterleaks_platforms(
+        tmp_path, lambda platforms: platforms.pop("linux-arm64")
+    )
+    tool = load_policy_tree(root).tools["betterleaks"].select("1.9.0")
+    assert set(tool.release.platforms) == {"linux-x64", "macos-arm64"}
 
 
 def test_a_capability_of_release_binaries_alone_records_no_component(tmp_path):
@@ -285,6 +299,7 @@ def release_files(line):
         name: tar_gz(("betterleaks", name.encode()))
         for name in (
             "betterleaks_1.9.0_darwin_arm64.tar.gz",
+            "betterleaks_1.9.0_linux_arm64.tar.gz",
             "betterleaks_1.9.0_linux_x64.tar.gz",
         )
     }
@@ -310,6 +325,7 @@ def test_a_listing_line_as_sha256sum_writes_it_locks_its_archive():
                 "url": f"{BETTERLEAKS}betterleaks_1.9.0_{name}.tar.gz",
             }
             for platform, name in (
+                ("linux-arm64", "linux_arm64"),
                 ("linux-x64", "linux_x64"),
                 ("macos-arm64", "darwin_arm64"),
             )
@@ -321,7 +337,7 @@ def test_a_listing_line_without_a_sha256_lists_no_archive():
     tool = built_in_tools()["betterleaks"]
     files = release_files(
         lambda name, data: (
-            f"{sha(data).upper() if 'linux' in name else sha(data)}  {name}\n"
+            f"{sha(data).upper() if 'linux_x64' in name else sha(data)}  {name}\n"
         )
     )
     with pytest.raises(GatesealError) as failure:

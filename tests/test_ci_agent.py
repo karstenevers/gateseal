@@ -18,7 +18,9 @@ from installation import process
 
 EACH = pytest.mark.parametrize("provider", ["azure", "github"])
 BASH = shutil.which("bash")
-REQUIREMENT = "gateseal: the gate job needs Linux on x86-64 with glibc,"
+REQUIREMENT = (
+    "gateseal: the gate job runs on Linux on x86_64 and Linux on aarch64 with glibc,"
+)
 
 CURL = """#!/bin/sh
 {
@@ -98,7 +100,6 @@ def contents(home):
     "uname,machine",
     [
         ("Darwin arm64", "Darwin on arm64"),
-        ("Linux aarch64", "Linux on aarch64"),
         ("FreeBSD amd64", "FreeBSD on amd64"),
     ],
 )
@@ -115,14 +116,12 @@ def test_another_system_or_architecture_stops_before_any_download(
 
 
 @EACH
-def test_linux_on_x86_64_without_glibc_stops_before_any_download(provider, tmp_path):
+def test_linux_without_glibc_stops_before_any_download(provider, tmp_path):
     getconf = "#!/bin/sh\necho unsupported >&2\nexit 1\n"
     bin = stand_ins(tmp_path / "bin", getconf=getconf)
     code, error, record = prepare(provider, tmp_path, str(bin))
     assert (code, record) == (1, None)
-    assert error == (
-        f"{REQUIREMENT} and this machine is Linux on x86_64 without glibc.\n"
-    )
+    assert error == f"{REQUIREMENT} and this machine has no glibc.\n"
 
 
 @EACH

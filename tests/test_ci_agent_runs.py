@@ -10,7 +10,6 @@ so the job reaches the gateseal that the Lock pins only through that file.
 
 import hashlib
 import os
-import platform
 import re
 import shutil
 from collections.abc import Callable
@@ -20,6 +19,7 @@ from pathlib import Path
 import pytest
 import yaml
 from conftest import TRACKED
+from gateseal import platforms
 from gateseal.ci_providers import PROVIDERS
 from gateseal.compiler_release import REPOSITORY
 from installation import process, success
@@ -27,8 +27,10 @@ from installation import process, success
 pytestmark = [
     pytest.mark.network,
     pytest.mark.skipif(
-        (platform.system(), platform.machine()) != ("Linux", "x86_64"),
-        reason="the gate job runs only on Linux on x86-64",
+        not any(
+            row.gate and row.name == platforms.machine() for row in platforms.MACHINES
+        ),
+        reason="the gate job does not run on this machine",
     ),
 ]
 

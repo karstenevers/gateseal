@@ -228,7 +228,6 @@ def test_betterleaks_archive_must_be_the_pinned_release(tmp_path, url):
     "change,category",
     [
         (("platform", "windows-x64"), "policy_lock_stale"),
-        (("drop", "linux-x64"), "policy_lock_stale"),
         (("sha256", "F" * 64), "policy_lock_edited"),
         (("executable", "bin/betterleaks"), "policy_lock_edited"),
         (("executable", ".."), "policy_lock_edited"),
@@ -243,8 +242,6 @@ def test_betterleaks_records_are_validated(tmp_path, change, category):
         platforms = components["betterleaks"]["versions"]["1.9.0"]["platforms"]
         if field == "platform":
             platforms[value] = platforms.pop("linux-x64")
-        elif field == "drop":
-            del platforms[value]
         else:
             platforms["linux-x64"][field] = value
 
