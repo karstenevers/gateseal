@@ -9,11 +9,10 @@ policy moves fetch real commits offline.
 import hashlib
 import json
 import os
-import shutil
 from datetime import date
 
 import pytest
-from conftest import BUNDLED_TOOLS, PIN, TRACKED, with_git_config
+from conftest import BUNDLED_TOOLS, PIN, TRACKED, remove_tree, with_git_config
 from gateseal import __version__, lock, upgrade
 from gateseal.diagnostics import NEXT_STEPS, GatesealError
 from gateseal.policy import load_bundled_policy
@@ -405,7 +404,7 @@ def test_a_policy_move_fetches_writes_and_stores_the_new_release(
 ):
     worktree = adopted(consumer, "v1", "secrets")
     # As in a fresh clone, neither the preparation nor the v1 release is stored.
-    shutil.rmtree(worktree.preparation)
+    remove_tree(worktree.preparation)
     result = upgrade.run(worktree, request(lock.PolicyRequest(tag="v2")))
     assert result.code == "upgraded"
     assert sorted(result.changed) == [

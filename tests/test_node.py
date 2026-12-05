@@ -8,6 +8,7 @@ nodejs.org serves the release files from a dictionary.
 import json
 
 import pytest
+from conftest import NODE_ON_WINDOWS
 from gateseal import authoring, upgrade
 from gateseal.policy import load_policy_tree
 from gateseal.tools.mise import mise_request
@@ -205,6 +206,7 @@ def lock_on_node(tmp_path, monkeypatch, report=None):
     return lambda: npm.lockfile({"prettier": "3.10.1"}, "prettier", "3.10.1"), fake
 
 
+@NODE_ON_WINDOWS
 def test_lock_runs_npm_on_the_pinned_node_from_an_empty_configuration(
     tmp_path, monkeypatch
 ):
@@ -234,6 +236,7 @@ def test_lock_runs_npm_on_the_pinned_node_from_an_empty_configuration(
     ]
 
 
+@NODE_ON_WINDOWS
 def test_npm_gets_the_real_path_of_a_folder_behind_a_symlink(tmp_path, monkeypatch):
     lock, fake = lock_on_node(tmp_path, monkeypatch)
     (tmp_path / "scratch").rename(tmp_path / "real scratch")
@@ -243,6 +246,7 @@ def test_npm_gets_the_real_path_of_a_folder_behind_a_symlink(tmp_path, monkeypat
     assert folder.startswith(f"{tmp_path / 'real scratch'}/")
 
 
+@NODE_ON_WINDOWS
 @pytest.mark.parametrize(
     ("report", "code"),
     [
@@ -268,6 +272,7 @@ def test_a_failed_npm_names_the_tool_version_and_npm_s_report(
         )
 
 
+@NODE_ON_WINDOWS
 def test_lock_without_the_pinned_node_names_it_and_runs_no_npm(tmp_path, monkeypatch):
     lock, fake = lock_on_node(tmp_path, monkeypatch)
     (fake / "uninstalled").touch()
@@ -311,6 +316,7 @@ def evaluate_on_node(tmp_path, monkeypatch, report=None, failure=None):
     return lambda: npm.evaluate(LOCKED, program, {"a": [1]}, "eslint", "10.15.0"), fake
 
 
+@NODE_ON_WINDOWS
 def test_evaluate_installs_the_lockfile_and_runs_the_program_on_node(
     tmp_path, monkeypatch
 ):
@@ -332,6 +338,7 @@ def test_evaluate_installs_the_lockfile_and_runs_the_program_on_node(
     ]
 
 
+@NODE_ON_WINDOWS
 def test_evaluate_fails_as_npm_or_the_program_fails(tmp_path, monkeypatch):
     evaluate, _ = evaluate_on_node(tmp_path, monkeypatch, "npm error code E404\n")
     missing = refused(evaluate)
@@ -350,6 +357,7 @@ def test_evaluate_fails_as_npm_or_the_program_fails(tmp_path, monkeypatch):
     )
 
 
+@NODE_ON_WINDOWS
 def test_lock_needs_a_mise_that_installs_node_by_url(tmp_path, monkeypatch):
     lock, fake = lock_on_node(tmp_path, monkeypatch)
     (fake / "version").write_text("2026.10.18 linux-x64\n")

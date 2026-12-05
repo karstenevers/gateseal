@@ -20,12 +20,15 @@ import tempfile
 
 import npm_tools
 import pytest
+from conftest import NODE_ON_WINDOWS
 from gateseal import npm_tool
 from gateseal.tools.mise import mise_request
 from gateseal.tools.node import NAME, read_node
 from gateseal.validation import canonical, sha
 from node_policy import VERSION, node_record
 from stand_ins import executable
+
+pytestmark = NODE_ON_WINDOWS
 
 REST = "/usr/bin:/bin"
 """The PATH of the hook after the folder of mise."""

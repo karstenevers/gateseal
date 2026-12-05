@@ -1,7 +1,7 @@
 import shutil
 
 import pytest
-from conftest import BUNDLED_TOOLS, on_machine, with_git_config
+from conftest import BUNDLED_TOOLS, CONSUMER, on_machine, with_git_config
 from gateseal import fetch
 from gateseal.platforms import machine
 from installation import clone, success
@@ -10,7 +10,13 @@ pytestmark = pytest.mark.integration
 
 BETTERLEAKS = BUNDLED_TOOLS["betterleaks"]
 NAME = f"betterleaks {BETTERLEAKS.pin}"
-URL = BETTERLEAKS.release.platforms[machine()].url
+
+
+def url():
+    """Return the archive of this machine, read only when an integration test runs."""
+    return BETTERLEAKS.release.platforms[machine()].url
+
+
 HOOKS = "https://github.com/pre-commit/pre-commit-hooks"
 
 
@@ -18,7 +24,7 @@ HOOKS = "https://github.com/pre-commit/pre-commit-hooks"
 def secured(installed, tmp_path_factory):
     root = tmp_path_factory.mktemp("fetch consumer ü").resolve()
     with on_machine(installed):
-        consumer = clone(root / "origin", root / "consumer space ü ")
+        consumer = clone(root / "origin", root / CONSUMER)
         capabilities = ("--capability", "hygiene", "--capability", "secrets")
         installed.cli(consumer, "configure", *capabilities)
         success(["git", "add", "-A"], consumer)
@@ -42,7 +48,7 @@ def downloads(result):
 def test_fetch_installs_what_the_gate_then_starts(installed, secured, tmp_path):
     env = without_installs(installed, tmp_path)
     binary, hooks = downloads(installed.cli(secured, "fetch", env=env))
-    assert binary["message"] == f"mise installed {NAME} from {URL}."
+    assert binary["message"] == f"mise installed {NAME} from {url()}."
     assert hooks["message"].startswith("pre-commit built the hook environments")
     assert list((tmp_path / "mise data").glob("installs/http-betterleaks-*/*"))
     assert installed.cli(secured, "gate", env=env)["code"] == "checks_passed"
@@ -61,7 +67,7 @@ def test_a_release_binary_that_cannot_be_downloaded_is_no_failed_check(
     message, output = (d["message"] for d in result["diagnostics"])
     assert result["code"] == "download_failed"
     assert message == (
-        f"mise could not install {NAME} from {URL} in 3 attempts, so the code was "
+        f"mise could not install {NAME} from {url()} in 3 attempts, so the code was "
         "not checked."
     )
     assert "offline mode is enabled" in output

@@ -10,7 +10,7 @@ import io
 import json
 
 import pytest
-from conftest import PIN
+from conftest import LINUX_CI, PIN
 from gate_files import SERVED, Step, credential, gate_file, job, manifest
 from gateseal.ci_providers import PROVIDERS
 from gateseal.cli import main
@@ -74,6 +74,7 @@ def test_after_the_preparation_each_step_runs_one_gateseal_command(provider):
     )
 
 
+@LINUX_CI
 @EACH
 def test_a_fetch_that_fails_ends_its_step(provider, tmp_path):
     command = tmp_path / "tools" / "gateseal"
@@ -137,6 +138,7 @@ def test_only_its_own_https_policy_gets_a_token(provider):
     assert "NETRC" not in served.prepare.script + served.gate.script
 
 
+@LINUX_CI
 @EACH
 def test_the_token_goes_to_the_policy_repository_and_no_other(provider, tmp_path):
     step = gate_file(provider, SERVED[provider]).prepare

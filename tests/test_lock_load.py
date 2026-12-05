@@ -7,7 +7,7 @@ import json
 from datetime import date
 
 import pytest
-from conftest import PIN
+from conftest import MODE_BITS, PIN
 from gateseal import lock
 from gateseal.diagnostics import NEXT_STEPS
 from gateseal.manifest import BundledSource
@@ -90,6 +90,7 @@ def test_load_needs_every_configured_file(tmp_path, missing):
     assert "gateseal configure" in str(error)
 
 
+@MODE_BITS
 def test_an_executable_output_is_refused(tmp_path):
     root = configured(tmp_path)
     (root / CONFIG).chmod(0o755)

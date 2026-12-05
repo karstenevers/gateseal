@@ -17,12 +17,13 @@ from gate_runs import (
     gateseal,
     stand_in,
 )
+from gateseal import setup
 from gateseal.ci_providers import PROVIDERS as CI
 from gateseal.compiler_release import MINIMUM_UV, PRE_COMMIT
 from gateseal.environments import JOB_DROPPED
 from gateseal.python_releases import first_trusted
 from gateseal.setup import PYTHON
-from stand_ins import executable
+from stand_ins import program
 
 LONG = "".join(f"check {number:04}.........Passed\n" for number in range(400))
 SECRET_FOUND = (
@@ -128,9 +129,9 @@ def test_only_the_fetch_of_a_ci_job_installs_pre_commit(
     clone, monkeypatch, tmp_path, env, installs
 ):
     record = tmp_path / "uv record"
-    uv = executable(
+    uv = program(
         tmp_path / "uv bin" / "uv",
-        f"#!/bin/sh\necho \"$@\" >> '{record}'\necho 'uv {MINIMUM_UV}'\n",
+        f'append({str(record)!r}, " ".join(args))\nsay("uv {MINIMUM_UV}")\n',
     )
     monkeypatch.setenv("PATH", f"{uv.parent}{os.pathsep}{os.environ['PATH']}")
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
@@ -144,11 +145,14 @@ def test_a_ci_jobs_fetch_with_pre_commit_installed_runs_no_uv(
     clone, monkeypatch, tmp_path
 ):
     data = tmp_path / "data"
-    python = data / "gateseal" / "tools" / "pre-commit" / "bin" / "python"
-    executable(python, f"#!/bin/sh\necho '{first_trusted(PYTHON)} {PRE_COMMIT}'\n")
+    python = program(
+        tmp_path / "installed" / "python",
+        f"say('{first_trusted(PYTHON)} {PRE_COMMIT}')\n",
+    )
+    monkeypatch.setattr(setup.Layout, "python", property(lambda layout: python))
     record = tmp_path / "uv record"
-    uv = executable(
-        tmp_path / "uv bin" / "uv", f"#!/bin/sh\ntouch '{record}'\nexit 1\n"
+    uv = program(
+        tmp_path / "uv bin" / "uv", f"Path({str(record)!r}).touch()\nsys.exit(1)\n"
     )
     monkeypatch.setenv("PATH", f"{uv.parent}{os.pathsep}{os.environ['PATH']}")
     monkeypatch.setenv("XDG_DATA_HOME", str(data))

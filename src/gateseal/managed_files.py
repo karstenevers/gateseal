@@ -1,8 +1,21 @@
+"""Read and write the files that gateseal owns, following no link.
+
+This module, directory_locks and the fetch stop in sources are the only
+places that hold code for one operating system. On Linux and macOS each file
+is opened through handles of its directories and with no-follow flags, so a
+link that replaces a part of the path cannot move a read or a write. Windows
+has neither: there a file is named by its whole path, after a check that no
+part of the path is a link or a junction. A link made after that check can
+still move it.
+"""
+
 import contextlib
 import os
 import stat
+import sys
 import uuid
 from collections.abc import Generator
+from dataclasses import dataclass
 from pathlib import Path
 
 from gateseal.diagnostics import GatesealError
@@ -14,6 +27,15 @@ LOCK_FORMAT = 2
 """The Lock format, which changes only when the ownership ledger changes."""
 
 CONFIG = ".pre-commit-config.yaml"
+
+NOFOLLOW: int = getattr(os, "O_NOFOLLOW", 0)  # pytestmut: skip -- Windows lacks it
+"""Refuse a link at the last part of a path. Windows has no such flag."""
+
+NONBLOCK: int = getattr(os, "O_NONBLOCK", 0)  # pytestmut: skip -- Windows lacks it
+"""Open a FIFO without waiting for a writer. Windows has no FIFO."""
+
+BINARY: int = getattr(os, "O_BINARY", 0)
+"""Read and write bytes unchanged. Only Windows changes line ends without it."""
 
 
 def tracked_bytes(data: bytes) -> bytes:
@@ -33,17 +55,57 @@ def relative_name(name: str) -> str:
     return name
 
 
+@dataclass(frozen=True)
+class Directory:
+    """An open ordinary directory: its handle, or None on Windows, and its path."""
+
+    path: Path
+    fd: int | None
+
+    def name(self, file: str) -> str:
+        """Return how a call names file in this directory, with dir_fd=fd."""
+        # pytestmut: off -- only Windows has no handle
+        if self.fd is None:
+            return str(self.path / file)
+        # pytestmut: on
+        return file
+
+    def names(self) -> list[str]:
+        """Return the name of each entry in this directory."""
+        # pytestmut: off -- only Windows has no handle
+        if self.fd is None:
+            return os.listdir(self.path)
+        # pytestmut: on
+        return os.listdir(self.fd)
+
+
 @contextlib.contextmanager
-def open_directory(path: Path) -> Generator[int]:
+def open_directory(path: Path) -> Generator[Directory]:
+    """Open path as an ordinary directory, or raise unsafe_path.
+
+    A missing part raises FileNotFoundError. Any other part that is not an
+    ordinary directory, such as a link, is an unsafe_path.
+    """
     absolute = path.absolute()
+    # pytestmut: off -- only Windows runs it
+    if sys.platform == "win32":
+        for depth in range(1, len(absolute.parts) + 1):
+            part = Path(*absolute.parts[:depth])
+            found = os.lstat(part)
+            reparse = found.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT
+            if reparse or not stat.S_ISDIR(found.st_mode):
+                raise GatesealError(
+                    "unsafe_path", f"Cannot open ordinary directory {path}."
+                )
+        yield Directory(absolute, None)
+        return
+    # pytestmut: on
     # pytestmut: off[bit.and_or] -- the anchor / is a directory
     fd = os.open(absolute.anchor, os.O_RDONLY | os.O_DIRECTORY)
     # pytestmut: on
     try:
         for part in absolute.parts[1:]:
-            next_fd = os.open(
-                part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd
-            )
+            next_fd = os.open(part, os.O_RDONLY | os.O_DIRECTORY | NOFOLLOW, dir_fd=fd)
             os.close(fd)
             fd = next_fd
     except FileNotFoundError:
@@ -55,9 +117,28 @@ def open_directory(path: Path) -> Generator[int]:
             "unsafe_path", f"Cannot open ordinary directory {path}."
         ) from exc
     try:
-        yield fd
+        yield Directory(absolute, fd)
     finally:
         os.close(fd)
+
+
+def _identity(found: os.stat_result) -> tuple[int, ...]:
+    """Return what changes when a file is replaced or written.
+
+    On Windows a stat by path leaves out fields that a stat of a handle
+    fills, so only the size and the time of the last write compare there.
+    """
+    # pytestmut: off -- only Windows runs it
+    if sys.platform == "win32":
+        return (found.st_size, found.st_mtime_ns)
+    # pytestmut: on
+    return (
+        found.st_dev,
+        found.st_ino,
+        found.st_size,
+        found.st_mtime_ns,
+        found.st_ctime_ns,
+    )
 
 
 def read(root: Path, name: str, *, non_executable: bool = False) -> bytes:
@@ -66,11 +147,19 @@ def read(root: Path, name: str, *, non_executable: bool = False) -> bytes:
     O_NONBLOCK lets a FIFO be opened and rejected instead of hanging the open.
     """
     relative_name(name)
-    with open_directory(root / Path(name).parent) as fd:
+    with open_directory(root / Path(name).parent) as directory:
+        file = directory.name(Path(name).name)
         try:
-            source = os.open(
-                Path(name).name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd
-            )
+            # pytestmut: off -- only Windows runs it
+            if sys.platform == "win32":
+                found = os.lstat(file)
+                if found.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+                    raise GatesealError("unsafe_path", f"{name} is a link.")
+            # pytestmut: on
+            # pytestmut: off[bit.and_or] -- O_BINARY is 0 off Windows
+            flags = os.O_RDONLY | NOFOLLOW | NONBLOCK | BINARY
+            # pytestmut: on
+            source = os.open(file, flags, dir_fd=directory.fd)
             with os.fdopen(source, "rb") as handle:
                 before = os.fstat(handle.fileno())
                 if not stat.S_ISREG(before.st_mode):
@@ -78,16 +167,13 @@ def read(root: Path, name: str, *, non_executable: bool = False) -> bytes:
                 data = handle.read()
                 after = os.fstat(handle.fileno())
                 # pytestmut: off[bool.literal] -- only a race swaps in a link
-                now = os.stat(Path(name).name, dir_fd=fd, follow_symlinks=False)
+                now = os.stat(file, dir_fd=directory.fd, follow_symlinks=False)
                 # pytestmut: on
 
-                def identity(s: os.stat_result) -> tuple[int, int, int, int, int]:
-                    return (s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns)
-
                 # pytestmut: off[bool.and_or] -- only a race changes one stat
-                if identity(before) != identity(after) or identity(after) != identity(
-                    now
-                ):
+                if _identity(before) != _identity(after) or _identity(
+                    after
+                ) != _identity(now):
                     # pytestmut: on
                     raise GatesealError(
                         "concurrent_change", f"{name} changed during reading."
@@ -129,7 +215,7 @@ def make_parents(root: Path, name: str) -> None:
             open_directory(root.joinpath(*parts[:depth])) as directory,
             contextlib.suppress(FileExistsError),
         ):
-            os.mkdir(part, 0o755, dir_fd=directory)
+            os.mkdir(directory.name(part), 0o755, dir_fd=directory.fd)
 
 
 def remove(root: Path, name: str) -> None:
@@ -138,32 +224,34 @@ def remove(root: Path, name: str) -> None:
         open_directory(root / Path(relative_name(name)).parent) as parent,
         contextlib.suppress(FileNotFoundError),
     ):
-        os.unlink(Path(name).name, dir_fd=parent)
+        os.unlink(parent.name(Path(name).name), dir_fd=parent.fd)
 
 
 def write_atomic(path: Path, content: bytes, mode: int) -> None:
+    """Replace path with content in one step, so a stopped write leaves the old file."""
     with open_directory(path.parent) as parent:
-        temporary = ".gateseal-" + uuid.uuid4().hex
-        # pytestmut: off[bit.and_or] -- the uuid4 name is always new
-        exclusive = os.O_EXCL | os.O_NOFOLLOW
+        temporary = parent.name(".gateseal-" + uuid.uuid4().hex)
+        # pytestmut: off[bit.and_or] -- the uuid4 name is always new, and O_BINARY
+        # is 0 off Windows
+        exclusive = os.O_EXCL | NOFOLLOW
+        flags = os.O_WRONLY | os.O_CREAT | exclusive | BINARY
         # pytestmut: on
-        descriptor = os.open(
-            temporary, os.O_WRONLY | os.O_CREAT | exclusive, mode, dir_fd=parent
-        )
+        descriptor = os.open(temporary, flags, mode, dir_fd=parent.fd)
         try:
             with os.fdopen(descriptor, "wb") as handle:
                 handle.write(content)
                 handle.flush()
-                os.fchmod(handle.fileno(), mode)
+                if sys.platform != "win32":
+                    os.fchmod(handle.fileno(), mode)
                 # pytestmut: off[stmt.call_remove] -- only a power loss tells
                 os.fsync(handle.fileno())
                 # pytestmut: on
-            os.replace(
-                Path(temporary).name, path.name, src_dir_fd=parent, dst_dir_fd=parent
-            )
-            # pytestmut: off[stmt.call_remove] -- only a power loss tells
-            os.fsync(parent)
+            target = parent.name(path.name)
+            os.replace(temporary, target, src_dir_fd=parent.fd, dst_dir_fd=parent.fd)
+            # pytestmut: off -- only a power loss tells
+            if parent.fd is not None:
+                os.fsync(parent.fd)
             # pytestmut: on
         finally:
             with contextlib.suppress(FileNotFoundError):
-                os.unlink(Path(temporary).name, dir_fd=parent)
+                os.unlink(temporary, dir_fd=parent.fd)

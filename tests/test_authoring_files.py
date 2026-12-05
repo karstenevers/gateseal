@@ -1,14 +1,14 @@
 """Start a policy directory, and write policy files only as they were read."""
 
-import fcntl
-import os
 import stat
 import threading
 import time
 
 import pytest
+from conftest import MODE_BITS
 from gateseal import authoring
 from gateseal.diagnostics import GatesealError
+from gateseal.directory_locks import exclusive
 from gateseal.policy import bundled_root, load_bundled_policy
 
 BUNDLED = (
@@ -56,6 +56,7 @@ def started(tmp_path):
     return root
 
 
+@MODE_BITS
 def test_init_writes_the_bundled_policy_into_a_new_directory(tmp_path):
     root = tmp_path / "team ü" / "policy"
     result = authoring.init(root)
@@ -85,11 +86,13 @@ def test_init_fills_an_empty_directory_but_never_one_with_files(tmp_path):
     assert list(kept.parent.iterdir()) == [kept]
 
 
+@MODE_BITS
 def test_an_executable_policy_file_is_refused(started):
     (started / "policy.toml").chmod(0o755)
     assert refused(authoring.check, started).code == "file_mode_mismatch"
 
 
+@MODE_BITS
 def test_a_file_made_executable_before_the_write_stops_it(started):
     snapshot = authoring.Snapshot(started)
     before = snapshot.read("policy.toml")
@@ -99,6 +102,7 @@ def test_a_file_made_executable_before_the_write_stops_it(started):
     assert (started / "policy.toml").read_bytes() == before
 
 
+@MODE_BITS
 def test_a_write_keeps_each_files_permissions(started):
     (started / "policy.toml").chmod(0o640)
     snapshot = authoring.Snapshot(started)
@@ -115,16 +119,12 @@ def test_a_write_keeps_each_files_permissions(started):
 def test_a_write_waits_for_another_policy_command(started):
     snapshot = authoring.Snapshot(started)
     edited = snapshot.read("policy.toml") + b"# Edited.\n"
-    directory = os.open(started, os.O_RDONLY | os.O_DIRECTORY)
-    try:
-        fcntl.flock(directory, fcntl.LOCK_EX)
+    with exclusive(started, wait=True):
         writer = threading.Thread(
             target=snapshot.write, args=({"policy.toml": edited},)
         )
         writer.start()
         time.sleep(0.1)
         assert (started / "policy.toml").read_bytes() != edited
-    finally:
-        os.close(directory)
     writer.join(5)
     assert (started / "policy.toml").read_bytes() == edited

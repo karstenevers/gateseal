@@ -1,11 +1,17 @@
 import os
-import shlex
 import shutil
 
 import pytest
 from gateseal.diagnostics import GatesealError
 from gateseal.worktree import locate_worktree
 from installation import success
+from stand_ins import program
+
+RUN_GIT = (
+    "import subprocess\n"
+    f"sys.exit(subprocess.run([{shutil.which('git')!r}, *args]).returncode)\n"
+)
+"""The end of a stand-in git that runs the real one."""
 
 FLOOR = "and gateseal requires Git 2.54.0 or later."
 INSTALL = "Install Git 2.54.0 or later, then retry."
@@ -13,31 +19,30 @@ INSTALL = "Install Git 2.54.0 or later, then retry."
 
 def stand_in(directory, reported=None):
     """Write a git into directory that runs the real one, reporting reported."""
-    real = shutil.which("git")
-    git = directory / "git"
     answer = (
         ""
         if reported is None
-        else f'if [ "$1" = --version ]; then echo {shlex.quote(reported)}; exit 0; fi\n'
+        else f'if args[:1] == ["--version"]:\n    say({reported!r})\n    sys.exit(0)\n'
     )
-    git.write_text(f'#!/bin/sh\n{answer}exec {shlex.quote(real)} "$@"\n')
-    git.chmod(0o755)
-    return git
+    return program(directory / "git", answer + RUN_GIT)
 
 
 def per_folder(directory, root):
     """Write a git that, as a mise or asdf shim can, reports 2.54.0 only in root."""
-    real = shutil.which("git")
-    git = directory / "git"
-    inside = shlex.quote(str(root.resolve()))
-    git.write_text(
-        '#!/bin/sh\nif [ "$1" = --version ]; then\n'
-        f'  case "$(pwd -P)/" in {inside}/*) echo "git version 2.54.0" ;;\n'
-        '  *) echo "git version 2.43.0" ;; esac\n  exit 0\nfi\n'
-        f'exec {shlex.quote(real)} "$@"\n'
+    inside = str(root.resolve()) + os.sep
+    return program(
+        directory / "git",
+        'if args[:1] == ["--version"]:\n'
+        "    here = os.path.realpath(os.getcwd()) + os.sep\n"
+        f"    inside = here.startswith({inside!r})\n"
+        '    say("git version 2.54.0" if inside else "git version 2.43.0")\n'
+        "    sys.exit(0)\n" + RUN_GIT,
     )
-    git.chmod(0o755)
-    return git
+
+
+def same(found, git):
+    """Return whether found names git, in the case the system compares names."""
+    return os.path.normcase(found) == os.path.normcase(git)
 
 
 @pytest.fixture
@@ -66,7 +71,7 @@ def shims(tmp_path, monkeypatch):
 )
 def test_git_from_the_floor_locates_the_worktree(repository, shims, reported):
     git = stand_in(shims, reported)
-    assert locate_worktree(repository).git == str(git)
+    assert same(locate_worktree(repository).git, git)
 
 
 @pytest.mark.parametrize(
@@ -86,7 +91,9 @@ def test_older_git_stops_a_worktree_command(repository, shims, reported, found):
     error = failure.value
     assert error.code == "git_version_mismatch"
     assert error.exit_code == 4
-    assert str(error) == f"{git} reports {found}, {FLOOR}"
+    shown, _, rest = str(error).partition(" reports ")
+    assert same(shown, git)
+    assert rest == f"{found}, {FLOOR}"
     assert error.next_step == INSTALL
 
 
@@ -97,7 +104,7 @@ def test_a_per_folder_git_is_asked_in_the_repository(
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
     monkeypatch.chdir(elsewhere)
-    assert locate_worktree(repository).git == str(git)
+    assert same(locate_worktree(repository).git, git)
 
 
 def test_older_git_stops_every_worktree_command(installed, configured, tmp_path):

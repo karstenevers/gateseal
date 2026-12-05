@@ -7,12 +7,12 @@ test_installed_push uploads with the real Git LFS.
 """
 
 import os
-import shlex
-import shutil
 
 import pytest
+from conftest import MODE_BITS, ON_WINDOWS
 from gateseal import setup
 from installation import process, success
+from stand_ins import program
 from test_setup import (
     commit,
     configuration,
@@ -28,16 +28,23 @@ __all__ = ["machine"]
 HOOK = "hook.gateseal-lfs-upload"
 
 WRITES_ITS_PUSH_HOOK = (
-    "printf '#!/bin/sh\\ngit lfs pre-push \"$@\"\\n' > .git/hooks/pre-push\n"
-    "chmod +x .git/hooks/pre-push\n"
+    'hook = Path(".git/hooks/pre-push")\n'
+    "hook.write_bytes(b'#!/bin/sh\\ngit lfs pre-push \"$@\"\\n')\n"
+    "hook.chmod(0o755)\n"
 )
 """A stand-in git-lfs that writes its push hook, as git lfs update does."""
+
+
+BUNDLED_GIT_LFS = pytest.mark.skipif(
+    ON_WINDOWS, reason="The git of Git for Windows starts its own Git LFS first."
+)
+"""Skip a test that has git start a stand-in git-lfs, or none."""
 
 
 def stand_in(machine, script):
     """Put a git-lfs first on PATH that runs script, except for git lfs version,
     which exits 0 as it does where Git LFS starts."""
-    machine.shim("git-lfs", 'if [ "$1" = version ]; then exit 0; fi\n' + script)
+    machine.shim("git-lfs", 'if args[:1] == ["version"]:\n    sys.exit()\n' + script)
 
 
 def settings(clone):
@@ -76,12 +83,11 @@ def lfs(machine, tmp_path, monkeypatch):
     log = tmp_path / "git-lfs.log"
     stand_in(
         machine,
-        f'echo "$*" >> {shlex.quote(str(log))}\n'
-        'if [ "$1" = update ]; then\n'
-        f"{WRITES_ITS_PUSH_HOOK}"
-        "else\n"
-        f"  cat >> {shlex.quote(str(log))}\n"
-        "fi\n",
+        f"append({str(log)!r}, ' '.join(args))\n"
+        'if args[:1] != ["update"]:\n'
+        f"    with open({str(log)!r}, 'ab') as file:\n"
+        "        file.write(sys.stdin.buffer.read())\n"
+        "    sys.exit()\n" + WRITES_ITS_PUSH_HOOK,
     )
     return log
 
@@ -122,6 +128,7 @@ def set_up_git_lfs(clone, *setting):
     (clone / ".git" / "lfs").mkdir()
 
 
+@BUNDLED_GIT_LFS
 @pytest.mark.parametrize(
     "filter",
     [
@@ -143,6 +150,7 @@ def test_the_upload_hook_starts_git_lfs_with_the_push(pushing, lfs, filter):
     assert (pushing.parent / "pre-commit.log").read_text() == "pre-commit\n"
 
 
+@BUNDLED_GIT_LFS
 def test_the_upload_hook_starts_git_lfs_where_lfs_storage_keeps_its_objects(
     pushing, lfs, tmp_path
 ):
@@ -172,6 +180,7 @@ def test_the_upload_hook_does_not_start_git_lfs_where_it_is_not_set_up(
     assert (pushing.parent / "pre-commit.log").read_text() == "pre-commit\n"
 
 
+@BUNDLED_GIT_LFS
 def test_the_upload_hook_reads_the_settings_that_the_push_reads(
     pushing, lfs, tmp_path, monkeypatch
 ):
@@ -204,12 +213,14 @@ def without_git_lfs(machine, tmp_path, monkeypatch):
     return clone
 
 
+@BUNDLED_GIT_LFS
 def test_the_upload_hook_passes_a_clone_without_git_lfs_objects_where_git_lfs_is_gone(
     without_git_lfs,
 ):
     push(without_git_lfs, "main")
 
 
+@BUNDLED_GIT_LFS
 def test_the_upload_hook_stops_a_clone_with_git_lfs_objects_where_git_lfs_is_gone(
     without_git_lfs,
 ):
@@ -221,6 +232,7 @@ def test_the_upload_hook_stops_a_clone_with_git_lfs_objects_where_git_lfs_is_gon
     assert process(["git", "rev-parse", "--verify", "main"], remote).returncode != 0
 
 
+@BUNDLED_GIT_LFS
 def test_the_upload_hook_runs_on_a_branch_and_in_a_worktree_without_push_hooks(
     pushing, lfs, tmp_path
 ):
@@ -275,6 +287,7 @@ def retire(clone):
     return gateseal("--repo", clone, "setup", "--refresh")
 
 
+@BUNDLED_GIT_LFS
 @pytest.mark.parametrize("storage", [False, True], ids=["objects", "lfs.storage"])
 def test_refresh_has_git_lfs_write_its_hooks_when_it_removes_the_push_launcher(
     pushing, lfs, tmp_path, storage
@@ -320,6 +333,7 @@ def exec_path(tmp_path, monkeypatch):
     return folder
 
 
+@BUNDLED_GIT_LFS
 def test_refresh_removes_the_push_launcher_as_before_where_git_lfs_is_gone(
     pushing, machine, monkeypatch, tmp_path
 ):
@@ -334,6 +348,7 @@ def test_refresh_removes_the_push_launcher_as_before_where_git_lfs_is_gone(
     assert not launcher.exists()
 
 
+@BUNDLED_GIT_LFS
 def test_refresh_finds_git_lfs_where_only_git_finds_it(
     pushing, machine, monkeypatch, tmp_path
 ):
@@ -342,15 +357,11 @@ def test_refresh_finds_git_lfs_where_only_git_finds_it(
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     gateseal("--repo", pushing, "setup", "--refresh")
     set_up_git_lfs(pushing)
-    tools = tmp_path / "tools"
-    tools.mkdir()
-    (tools / "chmod").symlink_to(shutil.which("chmod"))
-    monkeypatch.setenv("PATH", os.pathsep.join([str(machine.shims), str(tools)]))
-    git_lfs = exec_path(tmp_path, monkeypatch) / "git-lfs"
-    git_lfs.write_text(
-        '#!/bin/sh\nif [ "$1" = version ]; then exit 0; fi\n' + WRITES_ITS_PUSH_HOOK
+    monkeypatch.setenv("PATH", str(machine.shims))
+    program(
+        exec_path(tmp_path, monkeypatch) / "git-lfs",
+        'if args[:1] == ["version"]:\n    sys.exit()\n' + WRITES_ITS_PUSH_HOOK,
     )
-    git_lfs.chmod(0o755)
     code, result = retire(pushing)
     launcher = pushing / ".git" / "hooks" / "pre-push"
     assert (code, result["changed"]) == (0, [str(launcher), HOOK])
@@ -358,6 +369,7 @@ def test_refresh_finds_git_lfs_where_only_git_finds_it(
     assert os.access(launcher, os.X_OK)
 
 
+@BUNDLED_GIT_LFS
 @pytest.mark.parametrize("status", [2, 0])
 def test_refresh_stops_where_git_lfs_writes_no_push_hook(
     pushing, machine, monkeypatch, status
@@ -366,7 +378,7 @@ def test_refresh_stops_where_git_lfs_writes_no_push_hook(
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     stand_in(
         machine,
-        f'echo "open .git/hooks/pre-push: permission denied"; exit {status}\n',
+        f"say('open .git/hooks/pre-push: permission denied')\nsys.exit({status})\n",
     )
     gateseal("--repo", pushing, "setup", "--refresh")
     set_up_git_lfs(pushing)
@@ -400,13 +412,14 @@ def test_refresh_leaves_git_lfs_alone_in_a_clone_without_the_upload_hook(
     assert not lfs.exists()
 
 
+@MODE_BITS
 def test_refresh_keeps_the_upload_hook_where_git_lfs_writes_a_hook_git_cannot_start(
     pushing, machine, monkeypatch
 ):
     """A umask without the owner's execute bit leaves the hook of Git LFS
     without it, and Git skips that hook."""
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
-    stand_in(machine, WRITES_ITS_PUSH_HOOK + "chmod -x .git/hooks/pre-push\n")
+    stand_in(machine, WRITES_ITS_PUSH_HOOK + "hook.chmod(0o644)\n")
     gateseal("--repo", pushing, "setup", "--refresh")
     set_up_git_lfs(pushing)
     code, result = retire(pushing)
@@ -414,6 +427,7 @@ def test_refresh_keeps_the_upload_hook_where_git_lfs_writes_a_hook_git_cannot_st
     assert settings(pushing) == list(setup.UPLOAD)
 
 
+@BUNDLED_GIT_LFS
 def test_refresh_hands_the_upload_over_where_only_another_git_lfs_hook_conflicts(
     pushing, machine, monkeypatch
 ):
@@ -423,7 +437,7 @@ def test_refresh_hands_the_upload_over_where_only_another_git_lfs_hook_conflicts
     stand_in(
         machine,
         WRITES_ITS_PUSH_HOOK
-        + 'echo "Hook already exists: post-checkout" >&2; exit 2\n',
+        + "warn('Hook already exists: post-checkout')\nsys.exit(2)\n",
     )
     gateseal("--repo", pushing, "setup", "--refresh")
     set_up_git_lfs(pushing)

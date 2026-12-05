@@ -1,7 +1,7 @@
 import json
 
 import pytest
-from conftest import BUNDLED_TOOLS, on_machine, preserved
+from conftest import BUNDLED_TOOLS, CONSUMER, on_machine, preserved
 from gateseal.tools.npm_package import NpmTool
 from installation import clone, process, success
 
@@ -51,7 +51,7 @@ def unchecked(root, name, text, message):
 def gated(installed, tmp_path_factory):
     root = tmp_path_factory.mktemp("gated consumer ü").resolve()
     with on_machine(installed):
-        consumer = clone(root / "origin", root / "consumer space ü ")
+        consumer = clone(root / "origin", root / CONSUMER)
         configure(installed, consumer)
         success(["git", "add", *TRACKED], consumer)
         committed = process(["git", "commit", "-m", "Adopt the CI gate"], consumer)

@@ -7,7 +7,13 @@ gateseal policy check does for a policy's files.
 import tomllib
 
 import pytest
-from conftest import BUNDLED_MINIMUM, BUNDLED_TOOLS, newer_release, reviewed_line
+from conftest import (
+    BUNDLED_MINIMUM,
+    BUNDLED_TOOLS,
+    MODE_BITS,
+    newer_release,
+    reviewed_line,
+)
 from gateseal import __version__
 from gateseal.diagnostics import GatesealError
 from gateseal.policy import (
@@ -185,6 +191,7 @@ def test_a_requirement_belongs_to_a_reviewed_version():
     )
 
 
+@MODE_BITS
 def test_an_executable_policy_file_is_refused(tmp_path):
     for name, content in BUNDLED.items():
         (tmp_path / name).parent.mkdir(exist_ok=True)

@@ -8,7 +8,7 @@ does not run. test_installed_push pushes with the real Git LFS.
 import shutil
 
 import pytest
-from conftest import git_path
+from conftest import MODE_BITS, git_path
 from gateseal import lfs_check, setup
 from gateseal.diagnostics import GatesealError
 from installation import success
@@ -37,6 +37,19 @@ def clone(tmp_path, monkeypatch):
     (root / "asset.bin").write_text("pointer\n")
     success(["git", "add", "-A"], root)
     return root
+
+
+def stage(root, name, content):
+    """Stage content as the file name, which Windows could not hold in a folder."""
+    # Git for Windows refuses such a name unless told it need not check out.
+    success(["git", "config", "core.protectNTFS", "false"], root)
+    blob = root / ".git" / "staged blob"
+    blob.write_text(content)
+    found = success(["git", "hash-object", "-w", blob], root).stdout.strip()
+    blob.unlink()
+    success(
+        ["git", "update-index", "--add", "--cacheinfo", f"100644,{found},{name}"], root
+    )
 
 
 def hook(root, name, text):
@@ -81,6 +94,7 @@ def test_a_push_hook_that_starts_git_lfs_passes(clone, hooks):
     lfs_check.check(GIT, clone)
 
 
+@MODE_BITS
 @pytest.mark.parametrize("name", ["pre-push", "pre-push.legacy"])
 def test_a_git_lfs_hook_that_cannot_start_does_not_count(clone, name):
     """Git skips a hook without execute permission, and so does pre-commit."""
@@ -191,11 +205,11 @@ def deleted(clone):
     hook(clone, "pre-push", LAUNCHER)
 
     def commit(files):
-        for name, content in files.items():
-            (clone / name).write_text(content)
         success(["git", "add", "-A"], clone)
+        for name, content in files.items():
+            stage(clone, name, content)
         success(["git", "commit", "--quiet", "-m", "Add files"], clone)
-        success(["git", "rm", "--quiet", *files], clone)
+        success(["git", "rm", "--quiet", "--cached", *files], clone)
         success(["git", "commit", "--quiet", "-m", "Delete files"], clone)
         return clone
 
@@ -272,8 +286,7 @@ def test_the_repair_keeps_a_hook_that_pre_commit_kept(clone):
 
 def test_a_tracked_file_with_an_unusual_name_counts(clone):
     success(["git", "rm", "--quiet", "--cached", "asset.bin"], clone)
-    (clone / "an asset\n ü.bin").write_text("pointer\n")
-    success(["git", "add", "-A"], clone)
+    stage(clone, "an asset\n ü.bin", "pointer\n")
     assert stopped(clone).code == "lfs_not_uploaded"
 
 

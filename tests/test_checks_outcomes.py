@@ -18,7 +18,7 @@ from gateseal import checks, ci, lock, processes, setup
 from gateseal.diagnostics import GatesealError, Note
 from gateseal.worktree import locate_worktree, preparation_directory
 from installation import success
-from stand_ins import INSTALLED, configure
+from stand_ins import INSTALLED, configure, program
 
 COMMIT = "c" * 40
 YAML_PASSED = "check yaml...............................................Passed\n"
@@ -59,14 +59,14 @@ class Tool:
         self.arguments = state / "arguments"
         self.output = state / "output"
         self.status = state / "status"
-        self.executable = state / name
-        self.executable.write_text(
-            "#!/bin/sh\n" + INSTALLED + f"printf '%s\\n' \"$@\" > '{self.arguments}'\n"
-            f"cat '{self.output}'\n"
-            "echo 'a warning' >&2\n"
-            f"exit \"$(cat '{self.status}')\"\n"
+        self.executable = program(
+            state / name,
+            INSTALLED + f"state = Path({str(state)!r})\n"
+            '(state / "arguments").write_text("".join(f"{a}\\n" for a in args))\n'
+            'sys.stdout.buffer.write((state / "output").read_bytes())\n'
+            'warn("a warning")\n'
+            'sys.exit(int((state / "status").read_text()))\n',
         )
-        self.executable.chmod(0o755)
         self.reset()
 
     def reset(self):
