@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from conftest import NODE_ON_WINDOWS
 from gateseal import node_packages
 from gateseal.compiler_release import NODE_PACKAGES_HOOK, NODE_PACKAGES_HOOK_NAME
 from gateseal.tools.package_managers import PNPM
@@ -103,6 +104,7 @@ def started(node):
     return [json.loads(line) for line in lines]
 
 
+@NODE_ON_WINDOWS
 def test_an_npm_project_proves_its_lockfile_then_installs_what_changed(
     tmp_path, node, monkeypatch
 ):
@@ -160,6 +162,7 @@ def last_install(root):
     return record
 
 
+@NODE_ON_WINDOWS
 def test_npm_installs_against_the_record_of_its_last_install(
     tmp_path, node, monkeypatch
 ):
@@ -177,6 +180,7 @@ def test_npm_installs_against_the_record_of_its_last_install(
     ]
 
 
+@NODE_ON_WINDOWS
 def test_without_a_record_npm_installs_without_the_dry_run_s(
     tmp_path, node, monkeypatch
 ):
@@ -221,6 +225,7 @@ with (Path(__file__).parent / "started.jsonl").open("a") as log:
 """A stand-in for npm that logs the settings that its environment holds."""
 
 
+@NODE_ON_WINDOWS
 def test_npm_and_the_npm_it_starts_take_git_from_path_and_install_in_the_project(
     tmp_path, node, monkeypatch
 ):
@@ -240,6 +245,7 @@ def test_npm_and_the_npm_it_starts_take_git_from_path_and_install_in_the_project
     ]
 
 
+@NODE_ON_WINDOWS
 @pytest.mark.parametrize(("check", "ran"), [("ci", ["ci"]), ("ls", ["ci", "ls"])])
 def test_an_npm_lockfile_that_does_not_match_stops_before_the_install(
     tmp_path, node, monkeypatch, capfd, check, ran
@@ -256,6 +262,7 @@ def test_an_npm_lockfile_that_does_not_match_stops_before_the_install(
     )
 
 
+@NODE_ON_WINDOWS
 def test_a_pnpm_project_starts_pnpm_from_its_pinned_lockfile(
     tmp_path, node, monkeypatch
 ):
@@ -272,6 +279,7 @@ def test_a_pnpm_project_starts_pnpm_from_its_pinned_lockfile(
     assert not list(root.glob("*npmrc*"))
 
 
+@NODE_ON_WINDOWS
 def test_a_failed_pnpm_install_names_pnpm_and_its_lockfile(
     tmp_path, node, monkeypatch, capfd
 ):
@@ -286,6 +294,7 @@ def test_a_failed_pnpm_install_names_pnpm_and_its_lockfile(
     )
 
 
+@NODE_ON_WINDOWS
 def test_the_install_output_reaches_the_hook_output(tmp_path, node, monkeypatch, capfd):
     root = project(tmp_path, "package.json", "pnpm-lock.yaml")
     assert on_node(monkeypatch, root, node) == 0
@@ -312,6 +321,7 @@ NO_NODE = '[ "$2" = exec ] || exit 1'
 """mise with its auto-install off: exec installs nothing, and where fails."""
 
 
+@NODE_ON_WINDOWS
 @pytest.mark.parametrize("lockfile", ["package-lock.json", "pnpm-lock.yaml"])
 def test_without_the_pinned_node_the_hook_stops_and_names_it(
     tmp_path, node, monkeypatch, capfd, lockfile

@@ -1,14 +1,13 @@
 """Find the worktree a command runs in, and where Git keeps its state."""
 
 import contextlib
-import fcntl
-import os
 import shutil
 from collections.abc import Generator
 from dataclasses import dataclass
 from pathlib import Path
 
 from gateseal.diagnostics import GatesealError
+from gateseal.directory_locks import exclusive
 from gateseal.environments import tool_environment
 from gateseal.managed_files import open_directory
 from gateseal.paths import resolved
@@ -110,25 +109,6 @@ def preparation_directory(worktree: Worktree) -> Path:
         return local
 
 
-def open_lock(name: Path) -> int:
-    """Open lock file name read-write without following a link, creating it.
-
-    On macOS an O_CREAT open can fail with ENOENT while another process
-    creates the same file, so a missing lock is created with O_EXCL and opened
-    again when another process wins.
-    """
-    flags = os.O_RDWR | os.O_NOFOLLOW
-    while True:
-        try:
-            return os.open(name, flags)
-        except FileNotFoundError:
-            pass
-        try:
-            return os.open(name, flags | os.O_CREAT | os.O_EXCL, 0o600)
-        except FileExistsError:
-            pass
-
-
 @contextlib.contextmanager
 def operation_lock(local: Path) -> Generator[None]:
     """Hold local's writer lock, and first delete what a killed writer left.
@@ -137,18 +117,17 @@ def operation_lock(local: Path) -> Generator[None]:
     lock, so one that is there when the lock is taken has no user. Links are
     never followed.
     """
-    descriptor = open_lock(local / "operation.lock")
-    try:
+    with contextlib.ExitStack() as held:
         try:
-            fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            held.enter_context(exclusive(local, wait=False))
         except BlockingIOError as exc:
             raise GatesealError(
                 "operation_in_progress", "Another gateseal writer is active.", 4
             ) from exc
         with open_directory(local) as directory:
-            for name in os.listdir(directory):
+            for name in directory.names():
                 if name.startswith(".gateseal-"):
-                    shutil.rmtree(name, dir_fd=directory, ignore_errors=True)
+                    shutil.rmtree(
+                        directory.name(name), dir_fd=directory.fd, ignore_errors=True
+                    )
         yield
-    finally:
-        os.close(descriptor)

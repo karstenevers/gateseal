@@ -3,13 +3,15 @@ import dataclasses
 import json
 import os
 import re
+import shutil
 import stat
+import sys
 import tempfile
 from pathlib import Path
 
 import mise_cache
 import pytest
-from gateseal import __version__, lock
+from gateseal import __version__, lock, platforms
 from gateseal.compiler_release import REPOSITORY, GatesealPin
 from gateseal.policy import load_bundled_policy
 from gateseal.tools.npm_package import NpmTool
@@ -94,6 +96,14 @@ def named_flags(text):
     return {word.strip(",.;") for word in text.split() if word.startswith("--")}
 
 
+def remove_tree(path):
+    """Delete the tree at path, whose Git packs Windows keeps while read-only."""
+    for folder, _, names in os.walk(path):
+        for name in names:
+            os.chmod(os.path.join(folder, name), stat.S_IREAD | stat.S_IWRITE)
+    shutil.rmtree(path)
+
+
 def git_path(root, name):
     """Return the path Git gives name in root's own Git directory."""
     arguments = ["git", "rev-parse", "--path-format=absolute", "--git-path", name]
@@ -116,9 +126,69 @@ MACHINE = ("HOME", "GIT_CONFIG_GLOBAL", "PRE_COMMIT_HOME")
 """The variables that name a home, its global Git configuration and its hooks."""
 
 
+if os.name == "nt":
+    # An install of Git for Windows puts its cmd folder on PATH. That git finds
+    # the sh that starts hooks; the git of a Git Bash PATH does not.
+    EXEC_PATH = success(["git", "--exec-path"], "/").stdout.strip()
+    SYSTEM_PATH = [
+        str(Path(EXEC_PATH).parents[2] / "cmd"),
+        os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32"),
+    ]
+else:
+    SYSTEM_PATH = ["/usr/bin", "/bin"]
+"""The folders of a PATH that holds the system's programs and Git but no mise."""
+
+ON_WINDOWS = os.name == "nt"
+
+LINUX_CI = pytest.mark.skipif(ON_WINDOWS, reason="The CI job runs bash on Linux.")
+"""Skip a test that runs the generated CI job, which runs on Linux only."""
+
+MODE_BITS = pytest.mark.skipif(ON_WINDOWS, reason="Windows keeps no Unix mode bits.")
+"""Skip a test of a file mode, a guarantee that only Unix gives."""
+
+NODE_ON_WINDOWS = pytest.mark.skipif(
+    ON_WINDOWS,
+    reason="Node and the tools from npm start on Windows once Node has a Windows "
+    "download.",
+)
+"""Skip a test of starting Node, whose stand-ins start JavaScript as shell."""
+
+CONSUMER = "consumer space ü" + ("" if os.name == "nt" else " ")
+"""A clone's folder name with a space, a non-ASCII letter and, where the system
+allows one, a trailing space."""
+
+WRITE_TEXT = Path.write_text
+READ_TEXT = Path.read_text
+
+
+def write_lf(path, data, encoding="utf-8", errors=None, newline="\n"):
+    """Write text as Path.write_text does, in UTF-8 with LF on every system.
+
+    On Windows Path.write_text writes CRLF in the locale's encoding, and every
+    file a test writes stands for a file that Git checks out in UTF-8 with LF.
+    """
+    return WRITE_TEXT(path, data, encoding, errors, newline)
+
+
+def read_utf_8(path, encoding="utf-8", errors=None, newline=None):
+    """Read text as Path.read_text does, in UTF-8 on every system."""
+    if sys.version_info >= (3, 13):
+        return READ_TEXT(path, encoding, errors, newline)
+    return READ_TEXT(path, encoding, errors)
+
+
+Path.write_text = write_lf
+Path.read_text = read_utf_8
+
+
 def home_environment(home):
+    """Return the variables that make home the home, on each system.
+
+    Python reads USERPROFILE for the home on Windows, and Git reads HOME.
+    """
     return dict(
         HOME=str(home),
+        USERPROFILE=str(home),
         GIT_CONFIG_GLOBAL=str(home / ".gitconfig"),
         PRE_COMMIT_HOME=str(home / "pre-commit home"),
     )
@@ -165,6 +235,8 @@ def pytest_configure(config):
     ):
         os.environ.pop(name, None)
     os.environ.update(home_environment(home))
+    # A stand-in and the installed gateseal read and write UTF-8, as on Linux.
+    os.environ["PYTHONUTF8"] = "1"
 
 
 def make_home(home):
@@ -175,6 +247,19 @@ def make_home(home):
     """
     home.mkdir(parents=True, exist_ok=True)
     success(["git", "config", "--global", "maintenance.auto", "false"], home)
+
+
+@pytest.fixture(autouse=True)
+def supported_machine(monkeypatch):
+    """Report Linux on x86-64 on a machine that has no row, such as Windows.
+
+    No tool has a Windows download yet, so a test that commits or fetches with
+    stand-ins runs there as on Linux. A test of an unsupported machine sets
+    its own platform.
+    """
+    if platforms.machine() is None:
+        monkeypatch.setattr(platforms.platform, "system", lambda: "Linux")
+        monkeypatch.setattr(platforms.platform, "machine", lambda: "x86_64")
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -310,7 +395,7 @@ def adopt(installation, root):
 
 @pytest.fixture
 def consumer(tmp_path):
-    return clone(tmp_path / "origin", tmp_path / "consumer space ü ")
+    return clone(tmp_path / "origin", tmp_path / CONSUMER)
 
 
 @pytest.fixture
@@ -323,7 +408,7 @@ def configured(installed, consumer):
 def prepared(installed, tmp_path_factory):
     root = tmp_path_factory.mktemp("prepared consumer ü").resolve()
     with on_machine(installed):
-        return adopt(installed, clone(root / "origin", root / "consumer space ü "))
+        return adopt(installed, clone(root / "origin", root / CONSUMER))
 
 
 @pytest.fixture

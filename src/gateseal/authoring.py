@@ -8,7 +8,6 @@ gateseal policy check included, loads a policy offline and refuses a lock
 that disagrees with policy.toml or with its lockfiles.
 """
 
-import fcntl
 import http.client
 import json
 import os
@@ -22,9 +21,9 @@ from typing import cast
 
 from gateseal import __version__, npm_tool, policy_toml, sources
 from gateseal.diagnostics import GatesealError, Note, Result
+from gateseal.directory_locks import exclusive
 from gateseal.managed_files import (
     make_parents,
-    open_directory,
     read,
     read_optional,
     remove,
@@ -236,8 +235,7 @@ class Snapshot:
         keeps its permissions, and a new one is written as init writes it.
         """
         changed: list[str] = []
-        with open_directory(self.root) as directory:
-            fcntl.flock(directory, fcntl.LOCK_EX)
+        with exclusive(self.root, wait=True):
             for name, data in self.seen.items():
                 if read_optional(self.root, name, non_executable=True) != data:
                     raise GatesealError(

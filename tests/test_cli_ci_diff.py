@@ -18,7 +18,7 @@ from gate_runs import (
 from gateseal.diagnostics import COLOR
 
 HEADER = "Changes that the hooks made:"
-EDIT = "printf 'changed\\n' > notes.txt"
+EDIT = "changed\n"
 HALF = "A1b2C3d4E5f6G7h8I9j0"
 
 
@@ -90,7 +90,7 @@ def test_a_gate_that_starts_with_changes_shows_no_diff(clone, monkeypatch):
 def test_azure_runs_no_logging_command_in_a_changed_line(clone, monkeypatch):
     in_ci(monkeypatch, AZURE)
     command = "##vso[task.setvariable variable=x]y"
-    clone.answer(WHITESPACE_FIXED, 1, f"printf '{command}\\n' > notes.txt")
+    clone.answer(WHITESPACE_FIXED, 1, f"{command}\n")
     code, shown = gateseal(clone.root, "gate")
     assert code == 1
     assert "+##vso [task.setvariable variable=x]y" in lines(shown)
@@ -99,9 +99,7 @@ def test_azure_runs_no_logging_command_in_a_changed_line(clone, monkeypatch):
 
 def test_a_secret_on_a_changed_line_is_redacted(clone, monkeypatch):
     in_ci(monkeypatch, GITHUB)
-    clone.answer(
-        WHITESPACE_FIXED, 1, f"printf 'changed ghp_{HALF}{HALF}  \\n' > notes.txt"
-    )
+    clone.answer(WHITESPACE_FIXED, 1, f"changed ghp_{HALF}{HALF}  \n")
     code, shown = gateseal(clone.root, "gate")
     assert code == 1
     assert HALF not in shown

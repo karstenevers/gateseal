@@ -9,7 +9,7 @@ import json
 import shlex
 
 import pytest
-from conftest import BUNDLED_TOOLS, on_machine
+from conftest import BUNDLED_TOOLS, CONSUMER, on_machine
 from installation import clone, process, success
 from uv_projects import (
     OWN_NODEENV,
@@ -46,7 +46,7 @@ def module_typed(installed, tmp_path_factory):
     """A consumer whose uv project passes Pyright, after its first commit."""
     root = tmp_path_factory.mktemp("typed consumer ü").resolve()
     with on_machine(installed):
-        consumer = clone(root / "origin", root / "consumer space ü ")
+        consumer = clone(root / "origin", root / CONSUMER)
         write_project(consumer)
         configure(installed, consumer)
         success(["git", "add", "-A"], consumer)

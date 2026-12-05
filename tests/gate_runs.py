@@ -20,7 +20,7 @@ from gateseal.cli import main
 from gateseal.environments import JOB_DROPPED
 from gateseal.worktree import locate_worktree
 from installation import success
-from stand_ins import INSTALLED, configure, executable
+from stand_ins import INSTALLED, configure, program
 
 EOF_FAILED = (
     "fix end of files.........................................Failed\n"
@@ -51,11 +51,14 @@ class StandIn:
     python: str
     state: Path
 
-    def answer(self, output, status=0, edit=""):
-        """Print output and exit with status; edit is shell run in the clone."""
+    def answer(self, output, status=0, edit=None):
+        """Print output and exit with status; edit is notes.txt's new text."""
         (self.state / "output").write_text(output)
         (self.state / "status").write_text(str(status))
-        executable(self.state / "edit", f"#!/bin/sh\n{edit}\n")
+        edited = self.state / "edit"
+        edited.unlink(missing_ok=True)
+        if edit is not None:
+            edited.write_text(edit)
 
     def use(self, monkeypatch):
         monkeypatch.setattr(setup, "require_pre_commit", lambda: self.python)
@@ -85,18 +88,20 @@ def stand_in(directory):
     (root / "notes.txt").write_text("original\n")
     success(["git", "add", *TRACKED, "notes.txt"], root)
     state = directory / "state"
-    shown = " ".join(f'"{name}=${name}"' for name in SHOWN)
-    names = "".join(f'[ -z "${{{name}+x}}" ] || echo {name}\n' for name in RECORDED)
-    python = executable(
+    python = program(
         state / "python",
-        "#!/bin/sh\n" + INSTALLED + f"printf '%s\\n' \"$@\" > '{state / 'arguments'}'\n"
-        f"{{\n{names}}} > '{state / 'names'}'\n"
-        f"printf '%s\\n' {shown} > '{state / 'values'}'\n"
-        f"cat '{state / 'output'}'\n"
-        f"'{state / 'edit'}'\n"
-        f"exit \"$(cat '{state / 'status'}')\"\n",
+        INSTALLED + f"state = Path({str(state)!r})\n"
+        '(state / "arguments").write_text("".join(f"{a}\\n" for a in args))\n'
+        f"recorded = [n for n in {RECORDED!r} if n in os.environ]\n"
+        '(state / "names").write_text("".join(f"{n}\\n" for n in recorded))\n'
+        f"shown = [f\"{{n}}={{os.environ.get(n, '')}}\" for n in {SHOWN!r}]\n"
+        '(state / "values").write_text("".join(f"{v}\\n" for v in shown))\n'
+        'sys.stdout.buffer.write((state / "output").read_bytes())\n'
+        'if (state / "edit").exists():\n'
+        '    Path("notes.txt").write_bytes((state / "edit").read_bytes())\n'
+        'sys.exit(int((state / "status").read_text()))\n',
     )
-    executable(state / "mise bin" / "mise", "#!/bin/sh\n" + INSTALLED)
+    program(state / "mise bin" / "mise", INSTALLED)
     found = StandIn(root, str(python), state)
     found.answer("")
     return found

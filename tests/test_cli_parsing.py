@@ -270,7 +270,8 @@ def test_a_filesystem_failure_exits_4(capsys, tmp_path):
         "policy init",
         "filesystem_error",
     )
-    assert str(occupied / "policy") in result["diagnostics"][0]["message"]
+    # The message quotes the path as an OSError does, up to its last part.
+    assert repr(str(occupied))[:-1] in result["diagnostics"][0]["message"]
     assert result["next_steps"] == [NEXT_STEPS["filesystem_error"]]
 
 

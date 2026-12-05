@@ -6,6 +6,7 @@ the reviewed release. configure and the commit check refuse such a uv.lock.
 """
 
 import json
+from pathlib import Path
 
 import pytest
 from conftest import BUNDLED_TOOLS, TRACKED, stderr_refusal
@@ -178,7 +179,7 @@ def test_configure_refuses_a_linked_uv_lock_before_it_writes(tmp_path):
     (root / "pyproject.toml").write_text("")
     (root / "locks").mkdir()
     (root / "locks/uv.lock").write_text(uv_lock(source=REGISTRY))
-    (root / "uv.lock").symlink_to("locks/uv.lock")
+    (root / "uv.lock").symlink_to(Path("locks", "uv.lock"))
     before = tracked(root)
     failure = refused(configure_root, root, ["hygiene", "python-types"])
     assert (failure.code, str(failure), failure.next_step) == (

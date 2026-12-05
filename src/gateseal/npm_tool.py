@@ -138,13 +138,17 @@ def _mise_install(
     subprocess.CompletedProcess[bytes], subprocess.CompletedProcess[bytes] | None
 ]:
     """Return mise where's answer for install, and mise exec's if it ran first."""
-    where = ["mise", "--no-config", "where", install]
+    import shutil
+
+    # Windows starts a bare name only if it ends in .exe; which finds any.
+    mise = shutil.which("mise") or "mise"  # pytestmut: skip -- only Windows tells
+    where = [mise, "--no-config", "where", install]
     installed = None
     try:
         found = subprocess.run(where, capture_output=True)
         if found.returncode:
             nothing = [sys.executable, "-I", "-S", "-c", ""]
-            exec_ = ["mise", "--no-config", "exec", request, "--", *nothing]
+            exec_ = [mise, "--no-config", "exec", request, "--", *nothing]
             installed = subprocess.run(exec_, capture_output=True)
             found = subprocess.run(where, capture_output=True)
     except FileNotFoundError:

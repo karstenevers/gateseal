@@ -26,11 +26,16 @@ defaults:
 
 jobs:
   tests:
-    name: tests
+    name: ${{ matrix.os == 'windows-latest' && 'tests (Windows)' || 'tests' }}
     # A copy of this repository runs its workflows only when started by hand.
     if: github.repository == 'karstenevers/gateseal' || github.event_name == 'workflow_dispatch'
-    runs-on: ${{ inputs.os || 'ubuntu-latest' }}
-    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # A run started by hand tests on its one runner.
+        os: ${{ fromJSON(inputs.os && format('["{0}"]', inputs.os) || '["ubuntu-latest", "windows-latest"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -69,10 +74,10 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
         with:
           version: "0.13.6"
-          python-version: "3.11"
+          python-version: "3.11.18"
           enable-cache: false
       - name: Provision the development environment
-        run: uv sync --locked --python 3.11
+        run: uv sync --locked --python 3.11.18
       - name: Test the unit layer
         run: uv run pytest tests -m 'not integration and not network' -q
 

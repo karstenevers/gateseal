@@ -6,7 +6,7 @@ from pathlib import Path
 from string import ascii_letters, ascii_uppercase, digits
 
 import pytest
-from conftest import BUNDLED_TOOLS, on_machine, preserved
+from conftest import BUNDLED_TOOLS, CONSUMER, on_machine, preserved
 from installation import clone, process, success
 
 pytestmark = pytest.mark.integration
@@ -51,7 +51,7 @@ def secured(installed, consumer):
 def guarded(installed, tmp_path_factory):
     root = tmp_path_factory.mktemp("guarded consumer ü").resolve()
     with on_machine(installed):
-        return adopt(installed, clone(root / "origin", root / "consumer space ü "))
+        return adopt(installed, clone(root / "origin", root / CONSUMER))
 
 
 def stage_secret(root, name="leak.txt"):
@@ -83,13 +83,13 @@ def without_mise(env, directory):
     """Return env whose PATH reaches every executable it reached but mise."""
     entries = []
     for index, entry in enumerate(env["PATH"].split(os.pathsep)):
-        if not (Path(entry) / "mise").exists():
+        if shutil.which("mise", path=entry) is None:
             entries.append(entry)
             continue
         mirror = directory / f"path {index}"
         mirror.mkdir(parents=True)
         for child in Path(entry).iterdir():
-            if child.name != "mise":
+            if child.stem != "mise":  # Windows names it mise.exe or mise.cmd
                 (mirror / child.name).symlink_to(child)
         entries.append(str(mirror))
     path = os.pathsep.join(entries)

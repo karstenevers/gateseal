@@ -1,6 +1,6 @@
 """gateseal run shows long hook output in part, and in full with --verbose.
 
-The real pre-commit needs an install, so a shell script that prints more
+The real pre-commit needs an install, so a program that prints more
 output than a result shows takes its place. The command line, the policy and
 the process are real.
 """
@@ -14,7 +14,7 @@ from gateseal import setup
 from gateseal.cli import main
 from gateseal.worktree import locate_worktree
 from installation import success
-from stand_ins import configure
+from stand_ins import configure, program
 
 OUTPUT = "".join(f"check {number:04}.........Passed\n" for number in range(400))
 
@@ -27,10 +27,10 @@ def configured(tmp_path_factory):
     success(["git", "init", "--quiet", "--initial-branch=main", root], directory)
     configure(locate_worktree(root), ("hygiene",))
     success(["git", "add", *TRACKED], root)
-    (directory / "output").write_text(OUTPUT)
-    python = directory / "python"
-    python.write_text(f"#!/bin/sh\ncat '{directory / 'output'}'\n")
-    python.chmod(0o755)
+    output = directory / "output"
+    output.write_text(OUTPUT)
+    shown = f"sys.stdout.buffer.write(Path({str(output)!r}).read_bytes())"
+    python = program(directory / "python", shown)
     return root, str(python)
 
 

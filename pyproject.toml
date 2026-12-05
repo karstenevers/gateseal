@@ -107,6 +107,10 @@ source_pkgs = ["gateseal"]
 [tool.coverage.paths]
 gateseal = ["src/gateseal", "*/site-packages/gateseal"]
 
+# Linux and macOS measure coverage; the Windows runner runs these blocks.
+[tool.coverage.report]
+exclude_also = ['if sys\.platform == "win32":']
+
 [tool.pytestmut]
 paths = ["src/gateseal"]
 

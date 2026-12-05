@@ -11,6 +11,7 @@ import re
 import shutil
 
 import pytest
+from conftest import LINUX_CI
 from gate_files import gate_file
 from gateseal.ci_providers import PROVIDERS
 from gateseal.environments import JOB_DROPPED, job_environment
@@ -124,6 +125,7 @@ def test_linux_without_glibc_stops_before_any_download(provider, tmp_path):
     assert error == f"{REQUIREMENT} and this machine has no glibc.\n"
 
 
+@LINUX_CI
 @EACH
 def test_the_jobs_git_reads_the_agents_files_and_writes_only_its_own(
     provider, tmp_path
@@ -137,6 +139,7 @@ def test_the_jobs_git_reads_the_agents_files_and_writes_only_its_own(
     assert contents(home) == before
 
 
+@LINUX_CI
 @EACH
 def test_the_jobs_git_reads_the_agents_xdg_folder(provider, tmp_path):
     home = agent_home(tmp_path)
@@ -150,6 +153,7 @@ def test_the_jobs_git_reads_the_agents_xdg_folder(provider, tmp_path):
     assert record[1:] == ["elsewhere", "home", "yes"]
 
 
+@LINUX_CI
 @EACH
 def test_the_jobs_git_reads_the_file_that_git_config_global_names(provider, tmp_path):
     home = agent_home(tmp_path)
@@ -177,6 +181,7 @@ SHELL = {"PWD", "SHLVL", "_"}
 """The variables that bash sets itself."""
 
 
+@LINUX_CI
 @EACH
 def test_the_preparation_applies_the_job_environment_that_gateseal_applies(
     provider, tmp_path

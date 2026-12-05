@@ -35,7 +35,7 @@ from node_policy import (
 )
 from node_policy import POLICY as DOCS
 from node_policy import edit_record as edit_policy_record
-from stand_ins import executable
+from stand_ins import program
 from test_health import NEED, check, gateseal, hygiene, machine  # noqa: F401
 from test_lock_configure import refused
 from test_team_tools import CAVEAT, POLICY, consumer, team, upstream  # noqa: F401
@@ -596,7 +596,7 @@ def test_status_needs_mise_for_a_tool_on_node(
     off = "mise's install at first use is off through MISE_AUTO_INSTALL, so "
     stops = "a hook on Node stops when mise has not installed the pinned Node"
     assert warning(result) == f"{off}{stops}."
-    executable(machine / "mise", "#!/bin/sh\necho 2026.10.19 linux-x64\n")
+    program(machine / "mise", "say('2026.10.19 linux-x64')\n")
     code, result = gateseal(hygiene, "status")
     assert (code, result["code"]) == (0, "healthy")
     assert check(result, "mise")[:2] == ("info", "passed")

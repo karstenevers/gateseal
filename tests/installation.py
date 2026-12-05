@@ -20,7 +20,11 @@ PACKAGE = Path(__file__).resolve().parents[1]
 
 def process(arguments, cwd, env=None):
     return subprocess.run(
-        [str(a) for a in arguments], cwd=cwd, env=env, capture_output=True, text=True
+        [str(a) for a in arguments],
+        cwd=cwd,
+        env=env,
+        capture_output=True,
+        encoding="utf-8",
     )
 
 

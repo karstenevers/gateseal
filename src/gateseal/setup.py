@@ -20,6 +20,7 @@ import contextlib
 import json
 import os
 import shlex
+import sysconfig
 import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -96,6 +97,13 @@ PROBE = (
 """Print the owned install's Python and pre-commit versions."""
 
 
+UTF_8 = ["-X", "utf8"]
+"""Have pre-commit write the paths in a hook as UTF-8, which Git's sh reads.
+
+Windows writes text in its code page otherwise.
+"""
+
+
 def python_request() -> str:
     """Return the uv request for a trusted release of PYTHON, such as ~=3.14.10.
 
@@ -123,8 +131,13 @@ class Layout:
 
     @property
     def python(self) -> Path:
-        """The Python of the owned pre-commit, which the launcher names."""
-        return self.tools / "pre-commit" / "bin" / "python"
+        """The Python of the owned pre-commit, which the launcher names.
+
+        Python's own venv layout names its folder and suffix on each system.
+        """
+        venv = self.tools / "pre-commit"
+        scripts = sysconfig.get_path("scripts", "venv", {"base": str(venv)})
+        return Path(scripts) / f"python{sysconfig.get_config_var('EXE')}"
 
     @property
     def template(self) -> Path:
@@ -261,7 +274,7 @@ def _template_configured(git: str, template: Path) -> bool:
             "gateseal setup again."
         )
         if origin.startswith("file:"):
-            path = origin.removeprefix("file:")
+            path = str(Path(origin.removeprefix("file:")))
             source = f" in {path}"
             next_step = (
                 f"Keep what you need from {folder}, run git config --file "
@@ -387,7 +400,7 @@ def _launcher(layout: Layout, home: Path) -> bytes:
     """Return the commit launcher that the owned pre-commit writes."""
     with tempfile.TemporaryDirectory() as scratch:
         execute(
-            [str(layout.python), "-I", "-m", "pre_commit", "init-templatedir"]
+            [str(layout.python), "-I", *UTF_8, "-m", "pre_commit", "init-templatedir"]
             + ["--hook-type", "pre-commit", scratch],
             home,
             tool_environment(),
@@ -472,7 +485,7 @@ def _refresh(worktree: Worktree, layout: Layout) -> tuple[list[str], tuple[Note,
     goes with the push launcher, and Git LFS takes the upload over from it
     where no push hook is left.
     """
-    pre_commit = [str(layout.python), "-I", "-m", "pre_commit"]
+    pre_commit = [str(layout.python), "-I", *UTF_8, "-m", "pre_commit"]
     step = "Fix what pre-commit reports, then run gateseal setup --refresh."
     commit, push = (worktree.hooks / name for name in LAUNCHERS)
     launcher = layout.launcher.read_bytes()

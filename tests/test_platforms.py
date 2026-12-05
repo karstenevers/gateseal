@@ -10,6 +10,7 @@ rows through each provider's file.
 import subprocess
 
 import pytest
+from conftest import LINUX_CI
 from gateseal import platforms
 from gateseal.ci_providers.model import pick_downloads
 from gateseal.tools.node import lock_node, read_node
@@ -85,6 +86,7 @@ def run_pick_downloads(tmp_path, system, architecture):
     )
 
 
+@LINUX_CI
 def test_the_ci_job_installs_the_downloads_of_a_new_row(made_up, tmp_path):
     result = run_pick_downloads(tmp_path, "Plan9", "mips")
     gate = ROW.gate

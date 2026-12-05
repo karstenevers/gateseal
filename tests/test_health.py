@@ -2,7 +2,7 @@
 
 The pre-commit that gateseal setup installs needs a download, so a stand-in
 answers for it. The clone, its launcher, the Lock and the mise on the PATH are
-real files, and mise is a shell script that prints a version.
+real files, and mise is a program that prints a version.
 """
 
 import contextlib
@@ -12,12 +12,12 @@ import os
 import shutil
 
 import pytest
-from conftest import git_path
+from conftest import MODE_BITS, ON_WINDOWS, SYSTEM_PATH, git_path
 from gateseal import health, lock, setup
 from gateseal.cli import main
 from gateseal.worktree import locate_worktree
 from installation import success
-from stand_ins import configure, executable
+from stand_ins import configure, executable, program
 
 PYTHON = "/owned/pre-commit/bin/python"
 LAUNCHER = "#!/bin/sh\nexit 0\n"
@@ -33,8 +33,9 @@ def machine(tmp_path, monkeypatch):
     monkeypatch.setattr(setup, "require_pre_commit", lambda: PYTHON)
     shims = tmp_path / "shims"
     shims.mkdir()
-    (shims / "git").symlink_to(shutil.which("git"))
-    monkeypatch.setenv("PATH", os.pathsep.join([str(shims), "/usr/bin", "/bin"]))
+    if not ON_WINDOWS:
+        (shims / "git").symlink_to(shutil.which("git"))
+    monkeypatch.setenv("PATH", os.pathsep.join([str(shims), *SYSTEM_PATH]))
     for name in health.AUTO_INSTALL:
         monkeypatch.delenv(name, raising=False)
     return shims
@@ -57,7 +58,7 @@ def hygiene(machine, tmp_path):
 
 @pytest.fixture
 def secrets(machine, tmp_path):
-    executable(machine / "mise", "#!/bin/sh\necho 2026.10.19 linux-x64\n")
+    program(machine / "mise", 'say("2026.10.19 linux-x64")\n')
     return clone(tmp_path, "hygiene", "secrets")
 
 
@@ -119,7 +120,11 @@ def lock_out(hook):
     [
         (remove, "is missing, so git commit runs no hook."),
         (replace, "is not the commit launcher that gateseal setup installs."),
-        (lock_out, "is not executable, so git commit skips it."),
+        pytest.param(
+            lock_out,
+            "is not executable, so git commit skips it.",
+            marks=MODE_BITS,
+        ),
     ],
 )
 def test_a_launcher_that_git_would_not_run_fails_its_check(hygiene, change, problem):
@@ -147,7 +152,8 @@ def test_mise_passes_for_a_release_binary(secrets, machine):
     assert check(result, "mise") == (
         "info",
         "passed",
-        f"{machine / 'mise'} is mise 2026.10.19 or later.",
+        # Windows finds the stand-in by a name with its extension.
+        f"{shutil.which('mise', path=machine)} is mise 2026.10.19 or later.",
     )
 
 
@@ -159,19 +165,20 @@ NEED = (
 @pytest.mark.parametrize(
     ("mise", "message"),
     [
-        ("#!/bin/sh\necho 2026.10.18 linux-x64\n", f"{NEED} an older one is on PATH."),
+        ('say("2026.10.18 linux-x64")\n', f"{NEED} an older one is on PATH."),
         (None, f"{NEED} none is on PATH."),
         (
-            "#!/bin/sh\necho broken >&2\nexit 1\n",
+            'warn("broken")\nsys.exit(1)\n',
             "The mise on PATH did not report its version: broken",
         ),
     ],
     ids=["old", "missing", "broken"],
 )
 def test_an_old_missing_or_broken_mise_fails_its_check(secrets, machine, mise, message):
-    (machine / "mise").unlink()
+    for found in machine.glob("mise*"):
+        found.unlink()
     if mise:
-        executable(machine / "mise", mise)
+        program(machine / "mise", mise)
     code, result = gateseal(secrets, "status")
     assert (code, result["code"]) == (3, "unhealthy")
     assert check(result, "mise") == ("error", "failed", message)
@@ -181,7 +188,8 @@ def test_an_old_missing_or_broken_mise_fails_its_check(secrets, machine, mise, m
 def test_mise_is_not_checked_while_the_lock_does_not_load(
     secrets, machine, monkeypatch
 ):
-    (machine / "mise").unlink()
+    for found in machine.glob("mise*"):
+        found.unlink()
     monkeypatch.setenv("MISE_AUTO_INSTALL", "0")
     (secrets / "gateseal.lock").unlink()
     code, result = gateseal(secrets, "status")
@@ -226,7 +234,7 @@ def test_status_warns_when_mise_would_not_install(secrets, monkeypatch, values, 
 def test_status_names_both_effects_for_a_release_binary_and_a_tool_on_node(
     machine, tmp_path, monkeypatch
 ):
-    executable(machine / "mise", "#!/bin/sh\necho 2026.10.19 linux-x64\n")
+    program(machine / "mise", 'say("2026.10.19 linux-x64")\n')
     root = clone(tmp_path, "hygiene", "secrets", "typescript")
     monkeypatch.setenv("MISE_AUTO_INSTALL", "0")
     [warning] = warnings(gateseal(root, "status")[1])
@@ -302,7 +310,11 @@ def take_the_commit_launcher(hook):
             take_the_commit_launcher,
             "is not the push launcher that gateseal setup installs.",
         ),
-        (lock_out, "is not executable, so git push skips it."),
+        pytest.param(
+            lock_out,
+            "is not executable, so git push skips it.",
+            marks=MODE_BITS,
+        ),
     ],
 )
 def test_a_push_launcher_that_git_would_not_run_fails_its_check(
@@ -398,6 +410,7 @@ def test_status_warns_that_a_hooks_path_skips_the_commit_launcher(hygiene):
     )
 
 
+@pytest.mark.skipif(ON_WINDOWS, reason="Windows file names are Unicode.")
 def test_status_names_a_hooks_path_that_is_not_utf_8(hygiene):
     success(["git", "config", "core.hooksPath", os.fsdecode(b"hooks-\xff")], hygiene)
     code, result = gateseal(hygiene, "status")

@@ -10,6 +10,7 @@ import os
 import shutil
 import signal
 import subprocess
+import sys
 import uuid
 from collections.abc import Generator
 from pathlib import Path
@@ -90,9 +91,19 @@ def _environment() -> dict[str, str]:
 
 
 def _stop(process: subprocess.Popen[bytes]) -> None:
-    """Kill git's process group, which a terminal's Ctrl-C does not reach."""
-    with contextlib.suppress(ProcessLookupError):
-        os.killpg(process.pid, signal.SIGKILL)
+    """Kill git and the helpers it started, which a terminal's Ctrl-C does not reach.
+
+    git runs in a session of its own, so its process group holds them. Windows
+    has no process groups to kill, so there taskkill kills git's process tree.
+    """
+    if sys.platform == "win32":
+        # pytestmut: off -- only Windows runs it
+        tree = ["taskkill", "/F", "/T", "/PID", str(process.pid)]
+        subprocess.run(tree, capture_output=True, check=False)
+        # pytestmut: on
+    else:
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(process.pid, signal.SIGKILL)
     process.communicate()
 
 
@@ -372,11 +383,11 @@ def store(preparation: Path, source: GitSource, policy: Policy) -> None:
     """
     directory = preparation / STORE
     directory.mkdir(mode=0o700, exist_ok=True)
-    with open_directory(directory) as fd:
-        for name in os.listdir(fd):
+    with open_directory(directory) as opened:
+        for name in opened.names():
             if name.startswith(".gateseal-"):
                 with contextlib.suppress(FileNotFoundError):
-                    os.unlink(name, dir_fd=fd)
+                    os.unlink(opened.name(name), dir_fd=opened.fd)
     write_atomic(
         directory / _name(source, policy.content_digest),
         content_stream(policy.assets),

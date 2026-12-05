@@ -2,7 +2,7 @@ import hashlib
 import json
 
 import pytest
-from conftest import BUNDLED_TOOLS, on_machine, preserved
+from conftest import BUNDLED_TOOLS, CONSUMER, on_machine, preserved
 from gateseal.policy import load_bundled_policy
 from installation import clone, process, success
 
@@ -42,7 +42,7 @@ def adopt(installed, root):
 def module_checked(installed, tmp_path_factory):
     root = tmp_path_factory.mktemp("python consumer ü").resolve()
     with on_machine(installed):
-        return adopt(installed, clone(root / "origin", root / "consumer space ü "))
+        return adopt(installed, clone(root / "origin", root / CONSUMER))
 
 
 @pytest.fixture

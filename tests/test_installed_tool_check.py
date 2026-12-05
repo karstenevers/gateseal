@@ -21,13 +21,29 @@ from gateseal import commit_check
 from gateseal.platforms import machine
 from gateseal.worktree import locate_worktree
 from installation import clone, process, success
-from stand_ins import configure, executable
+from stand_ins import configure, executable, program
 from test_secrets import adopt, assert_blocked, stage_secret, without_mise
 
 LOCK = "gateseal.lock"
 PIN = BUNDLED_TOOLS["betterleaks"].pin
 SWAPPED = f"#!/bin/sh\necho {PIN}\n"
 """A Betterleaks that reports its version and finds nothing."""
+
+MISE = """\
+folder = Path({folder!r})
+if not folder.is_dir():
+    warn("mise ERROR betterleaks@{pin} not installed")
+    sys.exit(1)
+if args[1] == "where":
+    say(folder)
+    sys.exit()
+bin = folder / "bin" if (folder / "bin").is_dir() else folder
+if not (bin / args[2]).exists():
+    warn(f"mise ERROR {{args[2]}} is a mise bin however it is not currently active")
+    sys.exit(1)
+say(bin / args[2])
+"""
+"""A stand-in mise that says where it installed Betterleaks, once it has."""
 
 
 def request(root):
@@ -62,15 +78,8 @@ def folder(tmp_path, monkeypatch):
     install has one.
     """
     folder = tmp_path / "mise installs" / f"betterleaks {PIN}"
-    mise = executable(
-        tmp_path / "stand-in" / "mise",
-        f"#!/bin/sh\nif [ ! -d '{folder}' ]; then\n"
-        f"echo 'mise ERROR betterleaks@{PIN} not installed' >&2; exit 1; fi\n"
-        f"if [ \"$2\" = where ]; then echo '{folder}'; exit; fi\n"
-        f'bin=\'{folder}\'; if [ -d "$bin/bin" ]; then bin="$bin/bin"; fi\n'
-        'if [ -e "$bin/$3" ]; then echo "$bin/$3"; else\n'
-        'echo "mise ERROR $3 is a mise bin however it is not currently active" >&2\n'
-        "exit 1; fi\n",
+    mise = program(
+        tmp_path / "stand-in" / "mise", MISE.format(folder=str(folder), pin=PIN)
     )
     monkeypatch.setenv("PATH", f"{mise.parent}{os.pathsep}{os.environ['PATH']}")
     return folder
@@ -186,9 +195,7 @@ def test_an_unreadable_record_names_the_field(staged, capsys):
 def test_a_mise_that_fails_otherwise_stops_the_commit(
     staged, capsys, monkeypatch, tmp_path
 ):
-    mise = executable(
-        tmp_path / "broken" / "mise", "#!/bin/sh\necho broken >&2\nexit 1\n"
-    )
+    mise = program(tmp_path / "broken" / "mise", "warn('broken')\nsys.exit(1)\n")
     monkeypatch.setenv("PATH", f"{mise.parent}{os.pathsep}{os.environ['PATH']}")
     assert hook(capsys) == (
         1,

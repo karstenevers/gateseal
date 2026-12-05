@@ -9,6 +9,7 @@ file name.
 import json
 
 import pytest
+from conftest import NODE_ON_WINDOWS
 from gateseal import node_packages
 from test_node_packages import node, on_node, project, started  # noqa: F401
 
@@ -34,6 +35,7 @@ OTHERS = {
 }
 
 
+@NODE_ON_WINDOWS
 @pytest.mark.parametrize(
     ("packages", "command", "script"),
     [
@@ -81,6 +83,7 @@ def test_the_hook_runs_a_package_s_executable_after_the_install(
     assert ran[-1] == {"arguments": [script, "generate", "--x"], "folder": str(root)}
 
 
+@NODE_ON_WINDOWS
 def test_without_a_package_that_provides_the_program_the_hook_stops(
     tmp_path,
     node,  # noqa: F811
@@ -99,6 +102,7 @@ def test_without_a_package_that_provides_the_program_the_hook_stops(
     )
 
 
+@NODE_ON_WINDOWS
 def test_a_failed_program_stops_the_hook_and_names_the_command(
     tmp_path,
     node,  # noqa: F811
@@ -118,6 +122,7 @@ def test_a_failed_program_stops_the_hook_and_names_the_command(
     )
 
 
+@NODE_ON_WINDOWS
 def test_a_failed_install_runs_no_program(
     tmp_path,
     node,  # noqa: F811

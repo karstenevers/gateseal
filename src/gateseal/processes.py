@@ -1,15 +1,15 @@
 """Start the exact executables gateseal prepares or requires, without a shell."""
 
+import os
 import re
 import shutil
 import subprocess
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from io import BufferedReader
 from pathlib import Path
-from selectors import EVENT_READ, DefaultSelector
+from threading import Thread
 from time import monotonic
-from typing import cast
 
 from gateseal.diagnostics import GatesealError
 from gateseal.environments import clean_environment
@@ -33,6 +33,24 @@ class Timed:
     lines: tuple[tuple[bytes, float], ...]
 
 
+def resolve_program(
+    arguments: list[str], root: Path, env: Mapping[str, str]
+) -> list[str]:
+    """Return arguments with its program as env's PATH finds it from root.
+
+    Windows starts a program by a bare name only if it ends in .exe, and
+    finds it on the PATH of gateseal instead of env's, so gateseal finds it
+    first, as a shell in root would, a .cmd or .bat program included. A
+    relative folder of the PATH counts from root, where the program starts.
+    """
+    folders = env.get("PATH", os.defpath).split(os.pathsep)
+    path = os.pathsep.join(str(root / folder) for folder in folders)
+    found = shutil.which(arguments[0], path=path)
+    # pytestmut: off -- elsewhere the system finds the same program by name
+    return arguments if found is None else [found, *arguments[1:]]
+    # pytestmut: on
+
+
 def execute(
     arguments: list[str],
     root: Path,
@@ -43,7 +61,11 @@ def execute(
 ) -> subprocess.CompletedProcess[bytes]:
     try:
         result = subprocess.run(
-            arguments, cwd=root, env=env, capture_output=True, check=False
+            resolve_program(arguments, root, env),
+            cwd=root,
+            env=env,
+            capture_output=True,
+            check=False,
         )
     except OSError as exc:
         raise _unavailable() from exc
@@ -56,38 +78,49 @@ def execute(
 def execute_timed(arguments: list[str], root: Path, env: dict[str, str]) -> Timed:
     """Run arguments as execute does with allow_failure, and time its output.
 
-    One selector reads both pipes, so a process that fills its standard error
-    cannot stop while standard output is read, and an interrupt waits for no
-    process that kept a pipe open.
+    A thread reads each pipe, so a process that fills its standard error
+    cannot stop while standard output is read, on every operating system. An
+    interrupt kills the process and waits for no process that kept a pipe
+    open: each reader closes its pipe when the pipe ends.
     """
     started = monotonic()
     try:
         child = subprocess.Popen(
-            arguments, cwd=root, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE
+            resolve_program(arguments, root, env),
+            cwd=root,
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
         )
     except OSError as exc:
         raise _unavailable() from exc
     chunks: list[tuple[float, bytes]] = []
     errors: list[tuple[float, bytes]] = []
-    with child, DefaultSelector() as selector:
-        selector.register(cast(BufferedReader, child.stdout), EVENT_READ, chunks)
-        selector.register(cast(BufferedReader, child.stderr), EVENT_READ, errors)
-        try:
-            while selector.get_map():
-                for key, _ in selector.select():
-                    if chunk := cast(BufferedReader, key.fileobj).read1():
-                        cast(list[tuple[float, bytes]], key.data).append(
-                            (monotonic(), chunk)
-                        )
-                    else:
-                        selector.unregister(key.fileobj)
-        except BaseException:
-            child.kill()
-            raise
+    pipes = ((child.stdout, chunks), (child.stderr, errors))
+    # pytestmut: off[bool.literal] -- only an exit while a child holds a pipe tells
+    readers = [Thread(target=_read, args=pipe, daemon=True) for pipe in pipes]
+    # pytestmut: on
+    for reader in readers:
+        reader.start()
+    try:
+        for reader in readers:
+            reader.join()
+    except BaseException:
+        child.kill()
+        child.wait()
+        raise
+    child.wait()
     seconds = monotonic() - started
     output, stderr = (b"".join(c for _, c in parts) for parts in (chunks, errors))
     process = subprocess.CompletedProcess(arguments, child.returncode, output, stderr)
     return Timed(process, seconds, timed_lines(chunks))
+
+
+def _read(pipe: BufferedReader, chunks: list[tuple[float, bytes]]) -> None:
+    """Append each chunk of pipe, with the instant it arrived, then close it."""
+    with pipe:
+        while chunk := pipe.read1():
+            chunks.append((monotonic(), chunk))
 
 
 def timed_lines(
