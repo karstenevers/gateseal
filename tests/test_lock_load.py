@@ -27,6 +27,7 @@ from test_lock_configure import (
     refused,
 )
 
+LEAKS_IGNORE = ".gateseal/betterleaks-ignore.txt"
 EXCEPTION = (
     '\n[exceptions.pre-commit-hooks]\nversion = "5.0.0"\n'
     'reason = "the next release rejects our generated YAML"\nreview_by = 2098-12-31\n'
@@ -70,13 +71,21 @@ def test_load_reads_tracked_files_as_git_stores_them(tmp_path):
     assert lock.load(root, preparation(root)).snapshot == expected
 
 
-def test_an_edited_output_is_named_unless_outputs_are_left_unread(tmp_path):
-    root = configured(tmp_path)
-    compiled = files(root, CONFIG)
-    edit(root, CONFIG, lambda text: text + "# edited\n")
+@pytest.mark.parametrize(
+    ("capabilities", "name"),
+    [(("hygiene",), CONFIG), (("hygiene", "secrets"), LEAKS_IGNORE)],
+    ids=["configuration", "ignore file of betterleaks"],
+)
+def test_an_edited_output_is_named_unless_outputs_are_left_unread(
+    tmp_path, capabilities, name
+):
+    root = configured(tmp_path, *capabilities)
+    compiled = lock.load(root, preparation(root)).snapshot.outputs
+    assert name in compiled
+    edit(root, name, lambda text: text + "leak.txt:aws-access-token:1\n")
     error = refused(lock.load, root, preparation(root))
     assert error.code == "ownership_conflict"
-    assert CONFIG in str(error)
+    assert name in str(error)
     unread = lock.load(root, preparation(root), outputs=False)
     assert unread.snapshot.outputs == compiled
 

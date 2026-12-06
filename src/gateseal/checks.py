@@ -10,6 +10,7 @@ import re
 import subprocess
 from collections.abc import Iterable, Mapping
 from dataclasses import replace
+from pathlib import Path
 
 from gateseal import ci, fetch, lock, setup
 from gateseal.check_times import CheckTime, gate_time
@@ -22,6 +23,7 @@ from gateseal.managed_files import CONFIG
 from gateseal.processes import Timed, execute, execute_timed, pre_commit_command
 from gateseal.tools import reports
 from gateseal.tools.model import (
+    GIT_DIR,
     HOOK_STAGES,
     RANGE,
     Hook,
@@ -150,7 +152,7 @@ def gate(
     )
     process = pre_commit.process
     revisions = scope.history
-    scans = _scan_history(locked, revisions, env)
+    scans = _scan_history(locked, revisions, worktree.git_dir, env)
     duration, times, over = gate_time(
         pre_commit,
         _reported_hooks(locked),
@@ -210,16 +212,26 @@ def _hook_entries(
 
 
 def _scan_history(
-    locked: lock.Locked, revisions: str | None, env: dict[str, str]
+    locked: lock.Locked, revisions: str | None, git_dir: Path, env: dict[str, str]
 ) -> list[tuple[Tool, Timed]]:
-    """Run and time each history scan of the selected tools on revisions, if any."""
+    """Run and time each history scan of the selected tools on revisions, if any.
+
+    Each GIT_DIR in a scan's arguments becomes git_dir, the worktree's own Git
+    directory.
+    """
     scans: list[tuple[Tool, Timed]] = []
     for tool in locked.selection.tools:
         history = tool.definition.history
         program = tool.program(OFFLINE)
         if revisions is not None and history is not None and program is not None:
             scanned = execute_timed(
-                [*program, *(a.replace(RANGE, revisions) for a in history)],
+                [
+                    *program,
+                    *(
+                        a.replace(RANGE, revisions).replace(GIT_DIR, str(git_dir))
+                        for a in history
+                    ),
+                ],
                 locked.root,
                 env,
             )

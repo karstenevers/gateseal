@@ -186,7 +186,7 @@ def definition(name):
 HISTORY = '\n[history]\nargs = ["dir", "--config", "{configuration}", "{range}"]\n'
 RANGE_ARGUMENT = (
     '"--log-opts=--diff-merges=first-parent --text --no-textconv --no-ext-diff '
-    '--no-color {range}",\n]'
+    '--no-color {range}",\n  "{git-dir}",\n]'
 )
 
 
@@ -202,6 +202,11 @@ RANGE_ARGUMENT = (
         ("betterleaks", RANGE_ARGUMENT, RANGE_ARGUMENT + '\nshell = "sh"'),
         ("betterleaks", RANGE_ARGUMENT, '"--log-opts",\n]'),
         ("betterleaks", RANGE_ARGUMENT, '"{range}", "{range}",\n]'),
+        (
+            "betterleaks",
+            '"--report-path", "-", "--",\n]',
+            '"--report-path", "-", "--", "{git-dir}",\n]',
+        ),
     ],
     ids=[
         "history of a hook repository",
@@ -209,6 +214,7 @@ RANGE_ARGUMENT = (
         "unknown field",
         "no range",
         "two ranges",
+        "git directory in a hook",
     ],
 )
 def test_only_a_local_tool_scans_history_with_owned_arguments(name, old, new):

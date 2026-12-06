@@ -6,7 +6,7 @@ first commit installs attrs and Pyright, with its Node.js, from PyPI.
 """
 
 import json
-import shlex
+import sys
 
 import pytest
 from conftest import BUNDLED_TOOLS, CONSUMER, on_machine
@@ -25,11 +25,16 @@ pytestmark = pytest.mark.integration
 
 PYRIGHT = BUNDLED_TOOLS["pyright"]
 CAPABILITIES = ("hygiene", "python", "python-types")
-ENTRY = (
-    "env UV_PROJECT_ENVIRONMENT=.gateseal/environments/pyright uv run --locked "
-    f"--exact --all-packages --with 'pyright[nodejs]=={PYRIGHT.pin}' -- pyright "
-    "--project .gateseal/pyright.toml"
-)
+ARGS = [
+    "pyright",
+    "--with",
+    f"pyright[nodejs]=={PYRIGHT.pin}",
+    "--",
+    "pyright",
+    "--project",
+    ".gateseal/pyright.toml",
+]
+"""The args of gateseal's hook that starts Pyright in its environment."""
 NOTE = (
     f"Tool pyright {PYRIGHT.pin} for python-types: built-in, uv-project; the "
     "repository's uv.lock pins what it imports."
@@ -93,8 +98,8 @@ def test_the_typed_project_commits_and_status_names_the_kind(installed, typed):
     }
     config = json.loads((typed / ".pre-commit-config.yaml").read_bytes())
     every = [hook for repo in config["repos"] for hook in repo["hooks"]]
-    (pyright,) = [hook for hook in every if hook["id"] == "pyright"]
-    assert pyright["entry"] == ENTRY
+    (pyright,) = [hook for hook in every if hook.get("alias") == "pyright"]
+    assert (pyright["id"], pyright["args"]) == ("gateseal-uv-tool", ARGS)
     assert (pyright["always_run"], pyright["pass_filenames"]) == (True, False)
     status = installed.cli(typed, "status")
     assert status["code"] == "healthy"
@@ -141,8 +146,8 @@ def test_pyright_reads_the_project_s_package_not_its_own_of_that_name(typed):
     result, output = commit(typed)
     assert result.returncode == 0, output
     own = "import nodeenv; print(hasattr(nodeenv, 'marker'))"
-    words = shlex.split(ENTRY)
-    started = success([*words[: words.index("--") + 1], "python", "-c", own], typed)
+    hook = [sys.executable, "-I", "-m", "gateseal.uv_tool", *ARGS[: ARGS.index("--")]]
+    started = success([*hook, "--", "python", "-c", own], typed)
     assert started.stdout == "False\n"
 
 

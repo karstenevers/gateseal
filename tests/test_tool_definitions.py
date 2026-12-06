@@ -31,12 +31,14 @@ PRETTIER = ".gateseal/prettier.toml"
 IGNORE = ".gateseal/prettier-ignore.txt"
 REPORT = ".gateseal/betterleaks-report.tmpl"
 HISTORY_REPORT = ".gateseal/betterleaks-history-report.tmpl"
+LEAKS_IGNORE = ".gateseal/betterleaks-ignore.txt"
 SECRETS = {
     RULES: "7b2e3534592440322a9c5549125a3ce40a9bb38bc44ccc4da3f354b5a9360af0",
     REPORT: "e90202b5add329ed4cc8e507dacdda7bbdc9cb72b37aa717a8f31897bf53cdf9",
     HISTORY_REPORT: (
         "6a78914b3697c6e2a5baa53330b760938a191b367afc428947eb9ca4465c6aa6"
     ),
+    LEAKS_IGNORE: ("2d7489f136e2aeb915731df6f820b73b18758293b74a2444876be3174789be95"),
 }
 PYTHON = {RUFF: "ffcf7d3c282f374519e8110da535fbde8e4d9dd0d81b7dad32db64a6979f8c2c"}
 ALL = "6edbc51f7109342deb3f7caf0fca05e49f7dbf1c70171fddfe6c2ebbec439191"
@@ -82,47 +84,47 @@ GOLDEN = {
     },
     ("hygiene", "secrets"): {
         "gateseal.lock": (
-            "704e2835dcd96570e72abff1e2b0703b60ae1a5724d29feebceab15f8035fb55"
+            "41d001a3df37fe327bdf8123a0a638299a92b354f93eefb106984c878ef022d3"
         ),
-        CONFIG: "f31aca44b0c02a449c1de90e0f46fbded1b9a5532486d90e868730abf8edf134",
+        CONFIG: "b6405227f8821d6ccc2a1d31c79b9b9baea0d72d97b145a6870697e777e8f31d",
         **SECRETS,
     },
     ("hygiene", "secrets", BETTERLEAKS_1_8): {
         "gateseal.lock": (
-            "3bcab59b25dd9f9465fee980df6e5d7c2d0b1cb371a483c94543cf31c2ce993f"
+            "e9c4759857132c6a87b646fa69399cf0c1932eff1e355569ad88263ef88306de"
         ),
-        CONFIG: "bb3dee87afd30b8a21f7c952c8e7d8b34bf8acfd8b961b08102c6369bc9232e9",
+        CONFIG: "01107d57daa148fbb9ca228aac6b21655f51ca4bc7b482afdb5a975bee3dca7e",
         **SECRETS,
     },
     ("hygiene", "python", "secrets"): {
         "gateseal.lock": (
-            "1bee0fea4c089d24cb13d8dcf24a1ea613f467c3d225ec0836f28c5673e4ff8c"
+            "881d590783e1076b64140c1102e8be47c7dc7727626372dd82b3d346060eedab"
         ),
-        CONFIG: "59057153c102b7526231d782a3b8eea7eceb6945d6900deb6ad4afafe1441d28",
+        CONFIG: "06aa15af57194a7bb0827fde043dd5e5d4d1e33de96bcdba2f69263db421146c",
         **PYTHON,
         **SECRETS,
     },
     ("hygiene", "python", "secrets", BETTERLEAKS_1_8): {
         "gateseal.lock": (
-            "855bb4a187c55e38965f582813d720836818ab8642df5b4340c331c236596204"
+            "46e16d841e80f035ca26b5a28f48230c4884bdd949babf88916e89dd2a0cccb8"
         ),
-        CONFIG: "d07da382990355de7c3efdda229d8bf35241ca3e45379bb45fd43c78dad40d65",
+        CONFIG: "b4598a630a0f61bc7d2bafcb3bffcef32d76495507204ddac1ee8d5defd537e9",
         **PYTHON,
         **SECRETS,
     },
     ("hygiene", "python", "secrets", EXCLUDE): {
         "gateseal.lock": (
-            "bbd7a6b7511b25af260c9d881c674604cea39b0848d3c431d125ff250e8ebc06"
+            "201892da6d07b040b6da9c165499795ded5e6da37644b22aeba593405055924b"
         ),
-        CONFIG: "f72fcf4d2562a687f873bdbbea1e2f91178720470a922bf63ba8b2cd8971b3b4",
+        CONFIG: "049288b13913115dd97e00107ecf1e9f8f1c7e1ed727ec28d688b2ff46f71f24",
         **PYTHON,
         **SECRETS,
     },
     ("hygiene", "python", "python-types"): {
         "gateseal.lock": (
-            "8c117faccb3ffc6df4d00cd221b6c5a20fb16de9d5963b1fe57c61995c3b45d9"
+            "f2bf32c38693cf371d7c716e9395e4644cd7369993359d00acac2643c6615483"
         ),
-        CONFIG: "4cf07b2f0a246da78625c58be61c1f1557590ae4ce31e8a746a1a4cb611571c1",
+        CONFIG: "e39e85ca642a32491964f275a8afddf350843aeb4e8b75155a8f9f260a36cda7",
         PYRIGHT: "e54cf168d05c0ce31ddcfb8ce904805d82e00a49db243f98ba7e23de2d312684",
         **PYTHON,
     },
@@ -315,9 +317,28 @@ def refused(name, old, new):
 def test_built_in_tools_name_only_owned_files():
     ruff, betterleaks = built_in_tools()["ruff"], built_in_tools()["betterleaks"]
     assert ruff.hooks["ruff-format"].args == ("--config", RUFF, "--")
-    assert betterleaks.owned == (RULES, REPORT, HISTORY_REPORT)
+    assert betterleaks.owned == (RULES, REPORT, HISTORY_REPORT, LEAKS_IGNORE)
+    assert betterleaks.files[LEAKS_IGNORE].startswith(b"# ")
+    assert betterleaks.files[LEAKS_IGNORE].count(b"\n") == 1
     args = betterleaks.hooks["betterleaks"].args
     assert args[args.index("--report-template") + 1] == REPORT
+    for scan in (args, betterleaks.history):
+        assert scan[scan.index("--gitleaks-ignore-path") + 1] == LEAKS_IGNORE
+
+
+@pytest.mark.parametrize(
+    ("selection", "written"),
+    [(("hygiene", "secrets"), True), (("hygiene", "python", "python-types"), False)],
+    ids=["betterleaks", "no betterleaks"],
+)
+def test_only_a_selection_with_betterleaks_gets_its_ignore_file(selection, written):
+    policy = load_bundled_policy()
+    source = BundledSource(policy.release)
+    manifest = render(selection, source)
+    chosen = resolve(parse_manifest(manifest), policy)
+    lock = compile_lock(manifest, source, policy, PIN, chosen)
+    assert (LEAKS_IGNORE in lock["outputs"]) is written
+    assert (LEAKS_IGNORE in compile_outputs(chosen, PIN, source)) is written
 
 
 def test_built_in_npm_tools_name_only_owned_files():

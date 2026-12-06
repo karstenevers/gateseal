@@ -11,7 +11,7 @@ import json
 import re
 
 import pytest
-from conftest import PIN
+from conftest import PIN, stand_in_worktree
 from gateseal import checks, ci, setup
 from gateseal.diagnostics import NEXT_STEPS, GatesealError
 from gateseal.lock import Locked, Snapshot, compile_outputs, describe
@@ -387,7 +387,7 @@ def gate(locked, monkeypatch, written=(), status=0, **statuses):
     script = INSTALLED + "\n".join([*lines, f"sys.exit({status})\n"])
     python = program(locked.root.parent / "stand-in" / "python", script)
     monkeypatch.setattr(setup, "require_pre_commit", lambda: str(python))
-    return checks.gate(None, locked, EVERY_FILE)
+    return checks.gate(stand_in_worktree(locked.root), locked, EVERY_FILE)
 
 
 @pytest.fixture

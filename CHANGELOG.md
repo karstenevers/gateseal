@@ -63,9 +63,21 @@ change the manifest, policy or lock format, and its entry says how to move.
   with `unsupported_event`, exit code 2, and a message that names the event.
   In a CI job, `gateseal fetch` installs pre-commit first. In the generated
   job, each command keeps its home folder in the job's temporary folder.
+- Each hook entry of a bundled tool starts a program directly, with no `env`
+  and no `/dev/null`, as a step to run on Windows. A tool of the uv project,
+  such as Pyright, starts through gateseal's own hook `gateseal-uv-tool`
+  under its own hook ID, as a tool from npm does. `SKIP=pyright` still works,
+  and a failed hook shows `hook id: gateseal-uv-tool`. A repository that
+  selects Betterleaks gets one more file, `.gateseal/betterleaks-ignore.txt`,
+  which lists no finding. The next `gateseal upgrade` writes the new entries
+  and the file.
 
 ### Fixed
 
+- A committed `.gitleaksignore` or `.betterleaksignore` no longer hides a
+  finding from the history scan of Betterleaks in the CI gate. The scan reads
+  the worktree's Git directory, which a definition's `history.args` name as
+  `{git-dir}`.
 - The bundled `secrets` capability no longer reports a dependency's version
   in a lockfile as a password, such as `"@inquirer/password": "^5.3.1"` in the
   npm tree of StrykerJS. The finding stopped the commit that adopted

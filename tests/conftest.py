@@ -16,6 +16,7 @@ from gateseal.compiler_release import REPOSITORY, GatesealPin
 from gateseal.policy import load_bundled_policy
 from gateseal.tools.npm_package import NpmTool
 from gateseal.tools.release_binary import BinaryTool
+from gateseal.worktree import Worktree
 from installation import (
     clone,
     install,
@@ -434,3 +435,8 @@ def published_origin(installed, tmp_path):
     )
     success(["git", "push", "origin", "main"], first)
     return origin
+
+
+def stand_in_worktree(root):
+    """Return a Worktree of root for a gate whose commands a test replaces."""
+    return Worktree(root, root / ".git", root / ".git", "git")

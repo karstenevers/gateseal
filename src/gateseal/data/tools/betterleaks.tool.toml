@@ -44,13 +44,22 @@ content = '''
 {{ end -}}
 '''
 
-# --ignore-gitleaks-allow and the empty ignore path keep inline allow comments
-# and a repository's .gitleaksignore from hiding a finding.
+# An ignore file that ignores nothing. Without --gitleaks-ignore-path,
+# Betterleaks reads the repository's .gitleaksignore and passes each finding
+# that it lists.
+[files.ignore]
+extension = "txt"
+content = """
+# gateseal owns this file. It lists no finding, so Betterleaks ignores none.
+"""
+
+# --ignore-gitleaks-allow and the ignore file keep inline allow comments and a
+# repository's .gitleaksignore from hiding a finding.
 [hooks.betterleaks]
 name = "Detect secrets with Betterleaks"
 args = [
   "dir", "--config", "{configuration}",
-  "--gitleaks-ignore-path", "/dev/null", "--ignore-gitleaks-allow",
+  "--gitleaks-ignore-path", "{ignore}", "--ignore-gitleaks-allow",
   "--redact", "--no-banner", "--no-color",
   "--report-format", "template", "--report-template", "{report}",
   "--report-path", "-", "--",
@@ -58,15 +67,18 @@ args = [
 output = "concise"
 
 # The CI gate puts its revision range at {range}, so the scan reads the
-# commits that range adds, from the worktree's top. git log -p shows no diff
-# for a merge commit by default, and none for a file whose attributes say -diff
-# or that a textconv or external diff driver rewrites, so each of those would
-# hide a secret from the scan.
+# commits that range adds. git log -p shows no diff for a merge commit by
+# default, and none for a file whose attributes say -diff or that a textconv or
+# external diff driver rewrites, so each of those would hide a secret from the
+# scan. Betterleaks also reads the ignore file of the folder that it scans, so
+# the scan names the worktree's Git directory, {git-dir}, where no commit can
+# add one.
 [history]
 args = [
   "git", "--config", "{configuration}",
-  "--gitleaks-ignore-path", "/dev/null", "--ignore-gitleaks-allow",
+  "--gitleaks-ignore-path", "{ignore}", "--ignore-gitleaks-allow",
   "--redact", "--no-banner", "--no-color",
   "--report-format", "template", "--report-template", "{history-report}",
   "--report-path", "-", "--log-opts=--diff-merges=first-parent --text --no-textconv --no-ext-diff --no-color {range}",
+  "{git-dir}",
 ]

@@ -250,10 +250,22 @@ def test_the_adoption_writes_the_ignore_file_and_check_names_the_report(
     status = installed.cli(module_shop.clone, "status")
     assert NOTE in [d["message"] for d in status["diagnostics"]]
     coverage = BUNDLED_TOOLS["coverage"].pin
-    assert (
-        f"--with coverage=={coverage} -- coverage run --branch"
-        in (module_shop.clone / ".pre-commit-config.yaml").read_text()
-    )
+    config = json.loads((module_shop.clone / ".pre-commit-config.yaml").read_text())
+    [args] = [
+        hook["args"]
+        for repository in config["repos"]
+        for hook in repository["hooks"]
+        if hook.get("alias") == "coverage-run"
+    ]
+    start = args.index("--with")
+    assert args[start : start + 6] == [
+        "--with",
+        f"coverage=={coverage}",
+        "--",
+        "coverage",
+        "run",
+        "--branch",
+    ]
 
 
 def test_a_push_runs_the_tests_once_before_the_hooks_that_read_their_report(
