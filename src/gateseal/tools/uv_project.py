@@ -24,8 +24,9 @@ Guarantees this module owns, whatever a definition says:
   pyproject.toml. So a commit sees the packages that a new clone, as the CI
   gate checks one, installs. In a uv workspace it installs every member's
   packages. uv installs the default dependency groups, and the extras and
-  groups that the definition names. The hook sets UV_PROJECT_ENVIRONMENT
-  over the caller's and never reads or changes the developer's .venv.
+  groups that the definition names. Each hook is gateseal's own hook,
+  uv_tool, which sets UV_PROJECT_ENVIRONMENT over the caller's, so it never
+  reads or changes the developer's .venv.
 - A project: outside a project uv ignores --locked and still starts the tool,
   which would then check without the project's packages. So configure and
   every command that loads the Lock require pyproject.toml and uv.lock at the
@@ -56,16 +57,17 @@ in components under its name.
 from __future__ import annotations
 
 import re
+import sys
 from collections.abc import Collection, Iterable, Iterator, Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, cast
 
-from gateseal.compiler_release import GatesealPin
+from gateseal import uv_tool
+from gateseal.compiler_release import UV_TOOL_HOOK, GatesealPin
 from gateseal.diagnostics import GatesealError
 from gateseal.managed_files import MANIFEST
 from gateseal.tools.model import (
-    OWNED,
     Catalog,
     Executable,
     Hook,
@@ -78,7 +80,6 @@ from gateseal.tools.model import (
     ToolUse,
     Upstream,
     changed_upstream,
-    local_repository,
     lock_failure,
 )
 from gateseal.validation import (
@@ -93,18 +94,6 @@ from gateseal.validation import version as stable_version
 
 if TYPE_CHECKING:
     from gateseal.tools.node import Node
-
-ENVIRONMENTS = f"{OWNED}/environments"
-"""The folder of each tool's environment, relative to the project root."""
-
-UV_RUN = ("uv", "run", "--locked", "--exact", "--all-packages")
-"""Start a program in the project, with exactly what uv.lock pins.
-
---exact removes every package that uv.lock does not pin from the environment.
---all-packages installs every member of a uv workspace with its dependencies.
-Without it, uv installs only the root project's, and a tool that reads the
-whole repository misses what a member alone depends on.
-"""
 
 INDEX = "https://pypi.org/pypi"
 """Where gateseal policy lock asks whether a release exists."""
@@ -274,16 +263,15 @@ class ProjectTool:
     def using(self, hooks: tuple[Hook, ...]) -> ProjectTool:
         return replace(self, use=replace(self.use, hooks=hooks))
 
-    def program(self, variables: Collection[str] = ()) -> tuple[str, ...]:
-        """Return the command that starts the tool in its environment.
+    @property
+    def arguments(self) -> tuple[str, ...]:
+        """Return the arguments of gateseal's hook before the hook's own.
 
-        uv passes the caller's whole environment on, so variables adds nothing.
+        They are the tool's name, then uv run's options and the executable.
         """
         source = self.source
         return (
-            "env",
-            f"UV_PROJECT_ENVIRONMENT={ENVIRONMENTS}/{self.definition.name}",
-            *UV_RUN,
+            self.definition.name,
             *(option for extra in source.extras for option in ("--extra", extra)),
             *(option for group in source.groups for option in ("--group", group)),
             *(() if source.default_groups else ("--no-default-groups",)),
@@ -293,10 +281,30 @@ class ProjectTool:
             self.executable.name,
         )
 
+    def program(self, variables: Collection[str] = ()) -> tuple[str, ...]:
+        """Return the command that starts the tool in its environment.
+
+        It starts the program of gateseal's hook, as the hook does. uv passes
+        the caller's whole environment on, so variables adds nothing.
+        """
+        return (sys.executable, "-I", "-m", uv_tool.__name__, *self.arguments)
+
     def entry(self, exclude: str | None, pin: GatesealPin) -> dict[str, object]:
+        """Return gateseal's repository with its hook once for each hook.
+
+        Each one keeps its ID as the alias.
+        """
         definition = self.definition
-        return local_repository(
-            self.program(), self.use.hooks, exclude, definition.stages, definition.scope
+        return pin.repository_with(
+            [
+                hook.base_entry(exclude, definition.stages, definition.scope)
+                | {
+                    "id": UV_TOOL_HOOK,
+                    "alias": hook.id,
+                    "args": [*self.arguments, *hook.args],
+                }
+                for hook in self.use.hooks
+            ]
         )
 
     def lock_entry(self) -> tuple[LockSection, str, dict[str, object]]:

@@ -409,7 +409,7 @@ def resolve(manifest: Manifest, policy: Policy) -> Selection:
         (
             hook
             for tool in tools
-            if tool.definition.source.starts is not Starts.UPSTREAM_HOOKS
+            if tool.definition.source.starts is Starts.RECORDED_EXECUTABLE
             for hook in tool.use.hooks
         ),
         PRE_COMMIT,

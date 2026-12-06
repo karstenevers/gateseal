@@ -50,11 +50,22 @@ the alias, so a user names the hook by the tool's own hook ID.
 NPM_TOOL_HOOK_NAME = "Start a tool from npm on the pinned Node"
 """The name of NPM_TOOL_HOOK, which each hook of a tool replaces with its own."""
 
+UV_TOOL_HOOK = "gateseal-uv-tool"
+"""The hook of gateseal's repository that starts a tool in the uv project.
+
+Each hook of such a tool is this hook under the tool's own hook ID as its
+alias, as for NPM_TOOL_HOOK.
+"""
+
+UV_TOOL_HOOK_NAME = "Start a tool in its own environment of the uv project"
+"""The name of UV_TOOL_HOOK, which each hook of a tool replaces with its own."""
+
 OWN_HOOKS = {
     CHECK_HOOK: CHECK_HOOK_NAME,
     LFS_HOOK: LFS_HOOK_NAME,
     NODE_PACKAGES_HOOK: NODE_PACKAGES_HOOK_NAME,
     NPM_TOOL_HOOK: NPM_TOOL_HOOK_NAME,
+    UV_TOOL_HOOK: UV_TOOL_HOOK_NAME,
 }
 """The name of each hook that gateseal's repository defines, by ID."""
 

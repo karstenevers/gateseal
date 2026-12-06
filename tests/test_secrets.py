@@ -17,10 +17,12 @@ TRACKED = (
     "gateseal.lock",
     ".pre-commit-config.yaml",
     ".gateseal/betterleaks-history-report.tmpl",
+    ".gateseal/betterleaks-ignore.txt",
     ".gateseal/betterleaks-report.tmpl",
     ".gateseal/betterleaks.toml",
 )
 REMOVE = "Next: Remove each secret, stage the fix, and retry."
+IGNORE_FILES = (".gitleaksignore", ".betterleaksignore")
 ALNUM = ascii_letters + digits
 PIN = BUNDLED_TOOLS["betterleaks"].pin
 
@@ -141,6 +143,20 @@ def test_a_file_named_like_an_option_cannot_silence_betterleaks(installed, guard
         unstage(guarded)
         success(["git", "rm", "--cached", "-q", "--", option.name], guarded)
         option.unlink()
+
+
+def test_a_repository_s_ignore_file_cannot_silence_betterleaks(installed, guarded):
+    """Each file names the finding by the fingerprint that Betterleaks gives it."""
+    for name in IGNORE_FILES:
+        (guarded / name).write_text("leak.txt:aws-access-token:1\n")
+    success(["git", "add", *IGNORE_FILES], guarded)
+    stage_secret(guarded)
+    try:
+        assert_blocked(process(["git", "commit", "-m", "Leak"], guarded))
+        assert installed.cli(guarded, "run", code=1)["code"] == "checks_failed"
+    finally:
+        for name in ("leak.txt", *IGNORE_FILES):
+            unstage(guarded, name)
 
 
 def test_two_secrets_on_one_line_both_stay_hidden(installed, guarded):
@@ -412,19 +428,23 @@ def test_configure_follows_the_manifest(installed, configured):
     assert installed.cli(configured, "configure")["changed"] == [
         "gateseal.lock",
         ".gateseal/betterleaks-history-report.tmpl",
+        ".gateseal/betterleaks-ignore.txt",
         ".gateseal/betterleaks-report.tmpl",
         ".gateseal/betterleaks.toml",
         ".pre-commit-config.yaml",
     ]
     assert installed.cli(configured, "check")["code"] == "consistent"
     assert installed.cli(configured, "configure")["changed"] == []
-    rules = configured / ".gateseal/betterleaks.toml"
-    with preserved(rules) as original:
-        rules.write_bytes(original.replace(b"aws-access-token", b"aws-renamed"))
-        for command in ("check", "configure"):
-            edited = installed.cli(configured, command, code=2)
-            assert edited["code"] == "ownership_conflict"
-            assert ".gateseal/betterleaks.toml" in json.dumps(edited)
+    for name, old, new in (
+        (".gateseal/betterleaks.toml", b"aws-access-token", b"aws-renamed"),
+        (".gateseal/betterleaks-ignore.txt", b"# ", b"leak.txt:aws-access-token:1\n# "),
+    ):
+        with preserved(configured / name) as original:
+            (configured / name).write_bytes(original.replace(old, new))
+            for command in ("check", "configure"):
+                edited = installed.cli(configured, command, code=2)
+                assert edited["code"] == "ownership_conflict"
+                assert name in json.dumps(edited)
     success(["git", "add", *TRACKED], configured)
     success(["git", "commit", "-m", "Add secret detection"], configured)
     stage_secret(configured)

@@ -14,7 +14,7 @@ A team definition cannot reuse the name of a built-in definition, or the reserve
 | `configuration.format` | Optional `toml` or `eslint`. The generated file is `.gateseal/<name>.toml` or, for `eslint`, `.gateseal/<name>.json`. |
 | `files.<key>` | Optional fixed file with lowercase `extension` and text `content` using LF line endings. |
 | `hooks.<id>` | At least one hook. See [Hooks](#hooks). |
-| `history.args` | Optional arguments of the tool's executable for a CI history scan, for a `release-binary`, `uv-project` or `npm-package` tool. Include `{range}` exactly once. |
+| `history.args` | Optional arguments of the tool's executable for a CI history scan, for a `release-binary`, `uv-project` or `npm-package` tool. Include `{range}` exactly once. `{git-dir}` names the worktree's own Git directory, where no commit can add a file. |
 | `choices.<name>` | Optional [choice](#choices) in the tool configuration. It needs a `toml` configuration. |
 | `network` | Optional `true` for a tool that asks a service on the network. A `release-binary` tool then also gets the proxy and certificate variables. Defaults to `false`. |
 
@@ -48,7 +48,7 @@ output = "plain"
 finding_exit_codes = [1]
 ```
 
-gateseal's own hooks `gateseal-check`, `gateseal-lfs-check`, `gateseal-node-packages` and `gateseal-npm-tool` keep their IDs and names. A hook with one of them gives `duplicate_identifier`.
+gateseal's own hooks `gateseal-check`, `gateseal-lfs-check`, `gateseal-node-packages`, `gateseal-npm-tool` and `gateseal-uv-tool` keep their IDs and names. A hook with one of them gives `duplicate_identifier`.
 
 ## Reports
 
@@ -104,7 +104,11 @@ extras = ["cli"]
 groups = ["typing"]
 ```
 
-- **Environment.** Each tool has its own environment, `.gateseal/environments/<name>`, which Git ignores. At each run, uv installs exactly what the repository's `uv.lock` pins, with the default dependency groups. The hook does not read or change `.venv`.
+Each hook is gateseal's own hook `gateseal-uv-tool`, with the tool's hook ID as its `alias`. So `SKIP=pyright` and `pre-commit run pyright` name the hook by its own ID. When the hook fails, pre-commit prints `hook id: gateseal-uv-tool` below the hook's name. The hook exits 127 when it cannot start uv, so list no 127 in `finding_exit_codes`.
+
+The kind guarantees these things, whatever a definition says:
+
+- **Environment.** Each tool has its own environment, `.gateseal/environments/<name>`, which Git ignores. At each run, uv installs exactly what the repository's `uv.lock` pins, with the default dependency groups. The hook does not read or change `.venv`, even when `UV_PROJECT_ENVIRONMENT` names it.
 - **Project.** The repository needs `pyproject.toml` and a regular `uv.lock` file at its root. Otherwise `gateseal configure` and `gateseal check` stop with `missing_project`. The hook stops when `uv.lock` is out of date. gateseal does not detect a uv workspace in a folder above the repository, whose `uv.lock` uv would use.
 - **A package with the tool's name.** `uv.lock` can install a package with the tool's name and pinned version from the project's own source. uv would then run that package in the tool's place. So the commit check, and every command that reads the Lock, stop with `shadowed_tool`.
 - **An analyzer.** The tool's Python finds the tool's own dependencies before the project's packages. So make an analyzer read the tool's environment by name, as the [mypy example](add-a-tool.md#add-mypy-a-tool-that-imports-the-project) does with `--python-executable`.

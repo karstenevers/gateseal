@@ -14,6 +14,7 @@ TRACKED = (
     "gateseal.lock",
     ".pre-commit-config.yaml",
     ".gateseal/betterleaks-history-report.tmpl",
+    ".gateseal/betterleaks-ignore.txt",
     ".gateseal/betterleaks-report.tmpl",
     ".gateseal/betterleaks.toml",
     WORKFLOW,
@@ -186,6 +187,33 @@ def test_a_removed_secret_fails_the_history_scan(installed, adopted):
     assert "leak.txt:1:7: aws-access-token" in human.stdout, human.stdout
     for output in (json.dumps(result), human.stdout + human.stderr):
         assert SECRET not in output
+
+
+@pytest.mark.parametrize("name", [".gitleaksignore", ".betterleaksignore"])
+def test_a_repository_s_ignore_file_cannot_hide_a_secret_from_the_history_scan(
+    installed, adopted, name
+):
+    """Each file names the finding by the fingerprint that Betterleaks gives it.
+
+    Betterleaks reads such a file in the folder that it scans, so one is in
+    .gateseal too, where gateseal keeps the scan's other files.
+    """
+    base = head(adopted)
+    leaked = unchecked(adopted, "leak.txt", f"key = {SECRET}\n", "Leak")
+    ignore_files = (name, f".gateseal/{name}")
+    for path in ignore_files:
+        (adopted / path).write_text(f"{leaked}:leak.txt:aws-access-token:1\n")
+    success(["git", "add", *ignore_files], adopted)
+    success(["git", "rm", "-q", "leak.txt"], adopted)
+    success(["git", "commit", "--no-verify", "-q", "-m", "Ignore the leak"], adopted)
+    result = installed.cli(
+        adopted, "gate", "--base", base, "--head", head(adopted), code=1
+    )
+    findings = [d for d in result["diagnostics"] if d["category"] == "finding"]
+    assert [(f["file"], f["hook"], f["commit"]) for f in findings] == [
+        ("leak.txt", "history", leaked)
+    ]
+    assert SECRET not in json.dumps(result)
 
 
 def test_a_secret_that_a_merge_added_fails_the_history_scan(installed, adopted):

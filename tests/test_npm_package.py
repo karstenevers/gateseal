@@ -12,7 +12,7 @@ import sys
 from dataclasses import replace
 
 import pytest
-from conftest import PIN
+from conftest import PIN, stand_in_worktree
 from gateseal import authoring, checks, lock, npm_tool
 from gateseal.ci import Scope
 from gateseal.lock import describe
@@ -514,7 +514,11 @@ def test_run_and_gate_name_the_node_of_each_hook_on_node(
     ]
     run = checks.run(locked)
     assert [(e["category"], e["hook"], e.get("node")) for e in run.entries] == named
-    gate = checks.gate(None, locked, Scope(None, None, None, "Checked every file."))
+    gate = checks.gate(
+        stand_in_worktree(locked.root),
+        locked,
+        Scope(None, None, None, "Checked every file."),
+    )
     found = [(e["category"], e["hook"], e.get("node")) for e in gate.entries[1:]]
     assert found == named
 
@@ -560,7 +564,11 @@ def test_a_history_finding_names_the_node_of_its_tool(
     monkeypatch.setattr(checks.setup, "require_pre_commit", lambda: "/python")
     monkeypatch.setattr(checks.fetch, "fetch", lambda locked, python: ())
     monkeypatch.setattr(checks, "execute_timed", timed(execute))
-    gate = checks.gate(None, locked, Scope(None, "base..head", None, "Checked."))
+    gate = checks.gate(
+        stand_in_worktree(locked.root),
+        locked,
+        Scope(None, "base..head", None, "Checked."),
+    )
     [finding] = [e for e in gate.entries if e["category"] == "finding"]
     assert (finding["hook"], finding["file"]) == ("history", "notes.md")
     assert finding["node"] == VERSION

@@ -127,11 +127,19 @@ def stage(root, files):
 
 def test_the_clean_project_passes_both_checks(installed, checked):
     config = json.loads((checked / ".pre-commit-config.yaml").read_bytes())
-    entries = {hook["id"]: hook for repo in config["repos"] for hook in repo["hooks"]}
+    entries = {
+        hook.get("alias", hook["id"]): hook
+        for repo in config["repos"]
+        for hook in repo["hooks"]
+    }
     assert entries["uv-lock"]["args"] == ["--check"]
-    assert entries["deptry"]["entry"].endswith(
-        "-- python .gateseal/deptry-launcher.txt --no-ansi ."
-    )
+    assert entries["deptry"]["args"][-5:] == [
+        "--",
+        "python",
+        ".gateseal/deptry-launcher.txt",
+        "--no-ansi",
+        ".",
+    ]
     stage(checked, {"src/labels/names.py": "import idna\n\nNAME = idna.decode\n"})
     result, output = commit(checked)
     assert result.returncode == 0, output
@@ -237,7 +245,11 @@ def test_selecting_python_alone_adds_no_dependency_check(tmp_path):
     success(["git", "init", "--quiet", "--initial-branch=main", root], tmp_path)
     configure_in_process(locate_worktree(root), ("hygiene", "python"))
     config = json.loads((root / ".pre-commit-config.yaml").read_bytes())
-    ids = {hook["id"] for repo in config["repos"] for hook in repo["hooks"]}
+    ids = {
+        hook.get("alias", hook["id"])
+        for repo in config["repos"]
+        for hook in repo["hooks"]
+    }
     assert "ruff-check" in ids and not ids & NEW_HOOKS
 
 

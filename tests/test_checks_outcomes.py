@@ -172,7 +172,8 @@ def test_a_change_checks_its_files_and_scans_its_commits(attempt, planned):
         "GIT_NO_LAZY_FETCH",
         *program[4:],
     ]
-    assert scan[-1].endswith(f" {revisions}")
+    assert scan[-2].endswith(f" {revisions}")
+    assert scan[-1] == str(planned.worktree.git_dir)
     [scan] = history(result)
     assert revisions in scan.pop("message")
     assert scan == {

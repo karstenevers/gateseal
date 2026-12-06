@@ -37,11 +37,17 @@ content = '''
 {{ end -}}
 '''
 
+[files.ignore]
+extension = "txt"
+content = """
+# This file lists no finding, so Gitleaks ignores none.
+"""
+
 [hooks.gitleaks]
 name = "Detect secrets with Gitleaks"
 args = [
   "dir", "--config", "{configuration}",
-  "--gitleaks-ignore-path", "/dev/null", "--ignore-gitleaks-allow",
+  "--gitleaks-ignore-path", "{ignore}", "--ignore-gitleaks-allow",
   "--redact", "--no-banner", "--no-color",
   "--report-format", "template", "--report-template", "{report}",
   "--report-path", "-", "--",
@@ -192,11 +198,13 @@ reviewed = ["2.4.1"]
 
 Run `gateseal policy lock policy` and `gateseal policy check policy`. The lock command checks that PyPI has the release.
 
-A repository that adopts the release needs a `pyproject.toml` and a `uv.lock` at its root. Its generated hook is one command:
+A repository that adopts the release needs a `pyproject.toml` and a `uv.lock` at its root. Its generated hook is gateseal's own hook `gateseal-uv-tool` under the alias `mypy`, with these arguments:
 
-```sh
-env UV_PROJECT_ENVIRONMENT=.gateseal/environments/mypy uv run --locked --exact --all-packages --with mypy==2.4.1 -- mypy --strict --python-executable .gateseal/environments/mypy/bin/python .
+```text
+mypy --with mypy==2.4.1 -- mypy --strict --python-executable .gateseal/environments/mypy/bin/python .
 ```
+
+The first argument names the tool. The hook starts `uv run --locked --exact --all-packages --no-active` with the other arguments, in the environment `.gateseal/environments/mypy`.
 
 - mypy gets its own environment, `.gateseal/environments/mypy`, with exactly the packages that the repository's `uv.lock` pins. Your `.venv` stays as it is.
 - `--python-executable` makes mypy read the packages of that environment. Without it, mypy can read a wrong version of a package that mypy and the project both install.

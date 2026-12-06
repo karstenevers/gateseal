@@ -56,6 +56,12 @@ PROGRAM = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 RANGE = "{range}"
 """The placeholder a history scan's arguments hold once for the gate's range."""
 
+GIT_DIR = "{git-dir}"
+"""The placeholder that the gate fills with the worktree's own Git directory.
+
+A history scan that names it reads no file that a commit can add there.
+"""
+
 
 class Stage(StrEnum):
     COMMIT = "commit"
@@ -114,6 +120,7 @@ class Starts(Enum):
     so its definition has no executable. The hooks of an EXECUTABLE kind
     start the tool's own executable. A RECORDED_EXECUTABLE kind does the same
     and records what the commit check compares an installed executable with.
+    Only its hooks are local hooks; an EXECUTABLE kind starts gateseal's own.
     """
 
     UPSTREAM_HOOKS = auto()
@@ -439,8 +446,8 @@ class ToolDefinition:
     stages is one of STAGE_SETS' sets, which every hook's stages render, and
     scope says whether its hooks get file names. history holds the arguments
     of the tool's executable that scan a revision range, one of which holds
-    RANGE, where the CI gate puts the range; only a kind that starts its own
-    executable has one.
+    RANGE, where the CI gate puts the range, and may hold GIT_DIR; only a kind
+    that starts its own executable has one.
     choices holds the Policy Choices the definition declares, by name; only a
     definition with a toml configuration declares any, since each renders into
     it. network is true for a tool that asks a service, so its hooks get the
@@ -473,20 +480,22 @@ def report_path(name: str) -> str:
 
 
 def _arguments(
-    value: object, field: str, owned: Mapping[str, str], kept: str = ""
+    value: object, field: str, owned: Mapping[str, str], kept: tuple[str, ...] = ()
 ) -> tuple[str, ...]:
     """Validate literal arguments, resolving each exact {<owned key>} to its path.
 
     A hook's owned also holds its reports. Any other brace fails, so an
     argument reaches an owned output only through
-    its exact placeholder. kept names a placeholder that stays in place, such
+    its exact placeholder. kept names the placeholders that stay in place, such
     as RANGE, which the gate resolves. Other literals, such as Betterleaks'
-    /dev/null, pass to the tool unchanged.
+    --redact, pass to the tool unchanged.
     """
     arguments: list[str] = []
     for item in sequence(value, field):
         text = string(item, field)
-        rest = text.replace(kept, "") if kept else text
+        rest = text
+        for placeholder in kept:
+            rest = rest.replace(placeholder, "")
         if text.startswith("{") and text.endswith("}") and text[1:-1] in owned:
             text = owned[text[1:-1]]
         elif "{" in rest or "}" in rest:
@@ -688,7 +697,7 @@ def _history(
     value: object, field: str, owned: Mapping[str, str], source: Source
 ) -> tuple[str, ...]:
     table = fields(value, {"args"}, field)
-    history = _arguments(table["args"], f"{field}.args", owned, RANGE)
+    history = _arguments(table["args"], f"{field}.args", owned, (RANGE, GIT_DIR))
     if not source.scans_history:
         raise GatesealError(
             "invalid_field", f"A {source.kind} tool cannot have {field}."
@@ -866,7 +875,8 @@ class Tool(Protocol):
     def entry(self, exclude: str | None, pin: GatesealPin) -> dict[str, object]:
         """Return its one repository in the native pre-commit configuration.
 
-        pin is the gateseal whose own hook starts a tool from npm.
+        pin is the gateseal whose own hook starts a tool from npm or a tool of
+        the uv project.
         """
         ...
 
