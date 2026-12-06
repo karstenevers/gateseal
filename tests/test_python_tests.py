@@ -92,6 +92,18 @@ def test_shipping():
     assert shipping(10001, False, False) == 0
 """
 FAILING = TEST_PRICING.replace("== 350", "== 351")
+PRICES = "250\n100\n350\n"
+"""Data that a test reads: prices, then their total."""
+TEST_PRICES = """\
+from pathlib import Path
+
+from shop.pricing import total
+
+
+def test_prices():
+    *cents, cents_total = Path(__file__).with_name("prices.csv").read_text().split()
+    assert total([int(each) for each in cents]) == int(cents_total)
+"""
 HOOKS = (
     "clear coverage data",
     "tests with coverage",
@@ -371,9 +383,38 @@ def test_a_new_branch_mutates_only_the_lines_it_adds(shop):
     assert status("mutation tests", shown) == "Passed"
 
 
-def test_neither_check_starts_at_a_commit_in_run_or_without_a_python_file(
-    installed, shop
-):
+def test_a_change_to_a_file_that_the_tests_read_runs_them_once(installed, shop):
+    shop.commit({"tests/prices.csv": PRICES, "tests/test_prices.py": TEST_PRICES})
+    code, shown = shop.push()
+    assert code == 0, shown
+    base = shop.git("rev-parse", "HEAD").strip()
+    head = shop.commit({"tests/prices.csv": PRICES.replace("350", "351")})
+    code, shown = shop.push()
+    assert code == 1, shown
+    assert status("tests with coverage", shown) == "Failed", shown
+    assert "FAILED tests/test_prices.py::test_prices" in shown
+    assert [status(name, shown) for name in HOOKS[3:]] == ["Skipped"] * 2, shown
+    result, hooks = gate(installed, shop, base, head, 1)
+    assert hooks["coverage-run"] == "failed"
+    assert "FAILED tests/test_prices.py::test_prices" in details(result)
+    shop.git("checkout", "--quiet", "main")
+    both = shop.commit(
+        {
+            "tests/prices.csv": "250\n100\n50\n400\n",
+            "src/shop/pricing.py": shop.appended("src/shop/pricing.py", DISCOUNT),
+            "tests/test_discount.py": TEST_DISCOUNT,
+        }
+    )
+    code, shown = shop.push()
+    assert code == 0, shown
+    assert [status(name, shown) for name in HOOKS] == ["Passed"] * len(HOOKS), shown
+    assert shown.count("tests with coverage") == 1
+    result, _ = gate(installed, shop, base, both, 0)
+    ran = [d["hook"] for d in result["diagnostics"] if d["category"] == "hook"]
+    assert ran.count("coverage-run") == 1
+
+
+def test_no_check_starts_at_a_commit_or_in_run(installed, shop):
     committed = process(
         ["git", "commit", "--allow-empty", "-m", "Empty"],
         shop.clone,
@@ -390,10 +431,6 @@ def test_neither_check_starts_at_a_commit_in_run_or_without_a_python_file(
         "crap-score-python",
         "pytestmut",
     }
-    shop.commit({"README.md": "The shop.\n"})
-    code, shown = shop.push()
-    assert code == 0, shown
-    assert [status(name, shown) for name in HOOKS] == ["Skipped"] * len(HOOKS), shown
 
 
 def test_a_function_over_the_crap_limit_fails_until_it_is_tested(installed, shop):

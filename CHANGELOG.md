@@ -33,6 +33,12 @@ change the manifest, policy or lock format, and its entry says how to move.
 
 ### Changed
 
+- The built-in test checks, `python-tests`, `typescript-vitest` and
+  `typescript-jest`, run at every push and in every CI gate, whatever changed.
+  A change to a file that the tests read, such as a YAML file, a template or
+  a lockfile, now runs them, so a repository needs no test job of its own. A
+  push that changes only docs also waits for the tests. The CRAP checks still
+  run only when a code file changed.
 - Each npm lockfile of a policy moves out of `policy.lock` into a file of its
   own, `locks/<tool>-<version>.package-lock.json`. `policy.lock` records the
   SHA-256 of each lockfile and keeps the rules of the ESLint presets, so a

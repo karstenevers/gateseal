@@ -19,7 +19,7 @@ A dependency audit, such as [`python-audit`](built-in-tools.md), asks a vulnerab
 
 ## What the gate checks
 
-The gate gives pre-commit the range of the event, so the hooks check only the changed files. A hook with the `project` scope, such as Pyright, checks the whole project. A project hook that lists file types, such as the test checks, starts only when a changed file has one of those types.
+The gate gives pre-commit the range of the event, so the hooks check only the changed files. A hook with the `project` scope, such as Pyright, checks the whole project. A project hook that lists file types, such as the mutation tests, starts only when a changed file has one of those types.
 
 | Event | Files checked | History scanned |
 | --- | --- | --- |

@@ -62,7 +62,15 @@ module.exports = {
   collectCoverageFrom: ["src/**"],
 };
 """
-JEST_TSCONFIG = '{ "compilerOptions": { "strict": true, "esModuleInterop": true } }\n'
+JEST_TSCONFIG = """\
+{
+  "compilerOptions": {
+    "strict": true,
+    "esModuleInterop": true,
+    "resolveJsonModule": true
+  }
+}
+"""
 PRICING = """\
 export function total(cents: number[]): number {
   return cents.reduce((sum, each) => sum + each, 0);
@@ -125,6 +133,17 @@ test("shipping depends on speed, place and total", () => {
 });
 """
 FAILING = TEST_PRICING.replace("toBe(350)", "toBe(351)")
+PRICES = '{ "cents": [250, 100], "total": 350 }\n'
+"""Data that a test reads."""
+TEST_PRICES = """\
+import { expect, test } from "vitest";
+import { total } from "../src/pricing";
+import prices from "./prices.json";
+
+test("total matches the price list", () => {
+  expect(total(prices.cents)).toBe(prices.total);
+});
+"""
 ISTANBUL = VITEST_CONFIG.replace("coverage: {", 'coverage: { provider: "istanbul",')
 RUNNER = {VITEST: "Vitest with coverage", JEST: "Jest with coverage"}
 CRAP = "CRAP score (TypeScript)"
@@ -427,9 +446,51 @@ def test_an_added_line_that_looks_like_a_file_header_hides_no_later_change(shop)
     assert {"src/pricing.ts:8", "src/pricing.ts:9"} <= survivors(shown), shown
 
 
-def test_neither_check_starts_at_a_commit_in_run_or_without_a_code_file(
-    installed, shop
+@pytest.mark.parametrize("name", ["shop", "jest_shop"])
+def test_a_change_to_a_file_that_the_tests_read_runs_them_once(
+    installed, request, name
 ):
+    shop = request.getfixturevalue(name)
+    vitest = shop.capabilities == VITEST
+    tests = {"test/prices.test.ts": TEST_PRICES, "test/discount.test.ts": TEST_DISCOUNT}
+    if not vitest:
+        tests = {path: with_jest(text) for path, text in tests.items()}
+    runner = "vitest-coverage" if vitest else "jest-coverage"
+    shop.commit(
+        {
+            "test/prices.json": PRICES,
+            "test/prices.test.ts": tests["test/prices.test.ts"],
+        }
+    )
+    code, shown = shop.push()
+    assert code == 0, shown
+    base = shop.git("rev-parse", "HEAD").strip()
+    head = shop.commit({"test/prices.json": PRICES.replace("350", "351")})
+    code, shown = shop.push()
+    assert code == 1, shown
+    assert shop.statuses(shown) == ["Failed", "Skipped", "Skipped"], shown
+    assert "total matches the price list" in shown
+    result, hooks = gate(installed, shop, base, head, 1)
+    assert hooks[runner] == "failed"
+    assert "total matches the price list" in details(result)
+    shop.git("checkout", "--quiet", "main")
+    both = shop.commit(
+        {
+            "test/prices.json": '{ "cents": [250, 100, 50], "total": 400 }\n',
+            "src/pricing.ts": shop.appended("src/pricing.ts", DISCOUNT),
+            "test/discount.test.ts": tests["test/discount.test.ts"],
+        }
+    )
+    code, shown = shop.push()
+    assert code == 0, shown
+    assert shop.statuses(shown) == ["Passed"] * 3, shown
+    assert shown.count(RUNNER[shop.capabilities]) == 1
+    result, _ = gate(installed, shop, base, both, 0)
+    ran = [d["hook"] for d in result["diagnostics"] if d["category"] == "hook"]
+    assert ran.count(runner) == 1
+
+
+def test_no_check_starts_at_a_commit_or_in_run(installed, shop):
     shop.commit({"src/pricing.ts": shop.appended("src/pricing.ts", DISCOUNT)})
     names = (RUNNER[VITEST], CRAP, MUTATION)
     amended = process(["git", "commit", "--amend", "-m", "Again"], shop.clone, shop.env)
@@ -438,11 +499,6 @@ def test_neither_check_starts_at_a_commit_in_run_or_without_a_code_file(
     run = installed.cli(shop.clone, "run")
     ran = {d["hook"] for d in run["diagnostics"] if d["category"] == "hook"}
     assert not ran & {"vitest-coverage", "crap-score-typescript", "stryker"}
-    shop.git("reset", "--quiet", "--hard", "origin/main")
-    shop.commit({"README.md": "The shop.\n"})
-    code, shown = shop.push()
-    assert code == 0, shown
-    assert shop.statuses(shown) == ["Skipped"] * 3, shown
 
 
 def test_a_function_over_the_crap_limit_fails_until_it_is_tested(installed, shop):

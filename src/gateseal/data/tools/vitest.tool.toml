@@ -1,4 +1,5 @@
-# The tests run once, under Vitest with coverage, at a push and in the gate.
+# The tests run once, under Vitest with coverage, at a push and in the gate,
+# whatever changed, since tests can read any file.
 # The policy's Vitest runs them in the repository's own Node project, with the
 # project's Vitest configuration and the packages in its node_modules, which
 # gateseal's own hook installs from the lockfile first. A failing test fails
@@ -30,6 +31,5 @@ args = [
   "--coverage.clean=false",
   "--coverage.reportOnFailure=true",
 ]
-types_or = ["ts", "tsx", "javascript", "jsx"]
 writes = ["coverage-final.json"]
 output = "plain"
