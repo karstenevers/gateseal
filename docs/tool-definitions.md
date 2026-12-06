@@ -59,14 +59,12 @@ A hook can leave a file for a later hook, such as coverage data for a hook that 
 name = "tests with coverage"
 output = "plain"
 args = ["run", "--data-file", "{coverage.data}", "-m", "pytest"]
-types_or = ["python", "pyi"]
 writes = ["coverage.data"]
 
 [hooks.coverage-json]
 name = "coverage report"
 output = "plain"
 args = ["json", "--data-file", "{coverage.data}", "-o", "{coverage.json}"]
-types_or = ["python", "pyi"]
 reads = ["coverage.data"]
 writes = ["coverage.json"]
 ```
