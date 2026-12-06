@@ -7,7 +7,6 @@ checks the digest of a stored one. status never acquires one.
 import contextlib
 import hashlib
 import os
-import shutil
 import signal
 import subprocess
 import sys
@@ -17,9 +16,10 @@ from pathlib import Path
 
 from gateseal.diagnostics import GatesealError
 from gateseal.environments import clean_environment
-from gateseal.managed_files import open_directory, read, write_atomic
+from gateseal.managed_files import open_directory, read, remove_tree, write_atomic
 from gateseal.manifest import GitSource
 from gateseal.policy import Policy, content_stream, load_policy, load_policy_stream
+from gateseal.programs import find_program
 
 STORE = "policies"
 """The directory of stored releases, inside a worktree's preparation directory."""
@@ -98,8 +98,11 @@ def _stop(process: subprocess.Popen[bytes]) -> None:
     """
     if sys.platform == "win32":
         # pytestmut: off -- only Windows runs it
-        tree = ["taskkill", "/F", "/T", "/PID", str(process.pid)]
-        subprocess.run(tree, capture_output=True, check=False)
+        taskkill = find_program("taskkill")
+        if taskkill is not None:
+            tree = [taskkill, "/F", "/T", "/PID", str(process.pid)]
+            subprocess.run(tree, capture_output=True, check=False)
+        process.kill()
         # pytestmut: on
     else:
         with contextlib.suppress(ProcessLookupError):
@@ -324,7 +327,7 @@ def remote(
         origin.checked("config", "remote.origin.url", repository)
         yield origin
     finally:
-        shutil.rmtree(directory, ignore_errors=True)
+        remove_tree(directory)
 
 
 def _name(source: GitSource, digest: str) -> str:
