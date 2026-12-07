@@ -73,7 +73,7 @@ You turn on checks in groups, by capability name. A capability you do not select
 | Mutation tests of the changed lines | pytestmut | StrykerJS |
 | Known vulnerabilities, in CI | `uv audit` | OSV-Scanner, for npm |
 
-Some checks run at each commit and others at each push. Tests run at every push, whatever changed. The CI gate runs the same checks under the same conditions. A team policy sets the CRAP limit. [Built-in tools](docs/built-in-tools.md) gives the capability name, timing and needs of each check.
+Some checks run at each commit and others at each push. Tests run at every push, whatever changed. The CI gate runs the same checks under the same conditions, but it [checks every file](docs/ci-gate.md#what-the-gate-checks) when a change touches the Lock or a lockfile. A team policy sets the CRAP limit. [Built-in tools](docs/built-in-tools.md) gives the capability name, timing and needs of each check.
 
 A TypeScript project that generates code before its checks, such as a Prisma client, sets the generator in the Manifest. A push and the CI gate then make the files before `tsc` runs, so you do not commit them:
 

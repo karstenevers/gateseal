@@ -17,12 +17,13 @@ A team definition cannot reuse the name of a built-in definition, or the reserve
 | `history.args` | Optional arguments of the tool's executable for a CI history scan, for a `release-binary`, `uv-project` or `npm-package` tool. Include `{range}` exactly once. `{git-dir}` names the worktree's own Git directory, where no commit can add a file. |
 | `choices.<name>` | Optional [choice](#choices) in the tool configuration. It needs a `toml` configuration. |
 | `network` | Optional `true` for a tool that asks a service on the network. A `release-binary` tool then also gets the proxy and certificate variables. Defaults to `false`. |
+| `start_files` | Optional paths, from the repository root, of the files that the tool reads besides the files it checks, such as `["uv.lock", "pyproject.toml"]`. When a change touches one, the [CI gate](ci-gate.md#what-the-gate-checks) checks every file. So the tool's check starts even when the change touches no file of its types, as long as the repository has one. |
 
 An unsupported kind or value gives `unsupported_tool_definition`. So does a kind, stage or format that an older gateseal release lacks. Set the policy's `minimum_compiler` to the first release that has it. Unknown fields are invalid.
 
 Use the push stage for a tool that is too slow for each commit. Each clone then needs the push hook. See [Checks at a push](work-in-a-configured-repository.md#checks-at-a-push).
 
-A tool with the `project` scope reads the working tree, so a capability with such a tool cannot expose `exclude`. Its hook runs at every commit or push of its stage, also when the change only deletes files. With `types_or`, the hook runs only when a changed file has one of those types.
+A tool with the `project` scope reads the working tree, so a capability with such a tool cannot expose `exclude`. Its hook runs at every commit or push of its stage, also when the change only deletes files. With `types_or`, the hook runs only when a file it checks has one of those types: a changed file, or any tracked file when the [CI gate](ci-gate.md#what-the-gate-checks) checks every file.
 
 ## Hooks
 

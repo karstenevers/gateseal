@@ -283,7 +283,7 @@ def _locked(
         if provider is not None:
             setup.install_pre_commit()
         return fetch.run(locked)
-    scope = ci.plan(worktree, revisions)
+    scope = ci.plan(worktree, revisions, checks.shared_inputs(locked))
     return checks.gate(worktree, locked, scope, provider is not None)
 
 

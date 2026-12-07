@@ -6,9 +6,11 @@ history without persisted credentials.
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
-from dataclasses import dataclass
+from collections.abc import Collection
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from gateseal.diagnostics import GatesealError
@@ -37,12 +39,16 @@ class Scope:
     None for no scan. head is the commit the event names, which pre-commit
     reads from the worktree, so it must be checked out without changes; None
     checks the worktree as it is. reason is the sentence the result reports.
+    refs is the event's pair when files is None only because the range
+    changes a shared file. pre-commit then checks every file, and the hooks
+    that read the range, such as mutation tests, still get it.
     """
 
     files: tuple[str, str] | None
     history: str | None
     head: str | None
     reason: str
+    refs: tuple[str, str] | None = None
 
 
 @dataclass(frozen=True)
@@ -72,17 +78,48 @@ Revisions = Change | Merge | Push | None
 """The commits that one event names, or None to check every file."""
 
 
-def plan(worktree: Worktree, revisions: Revisions) -> Scope | None:
-    """Return what the gate checks for revisions."""
+def plan(
+    worktree: Worktree, revisions: Revisions, shared: Collection[str]
+) -> Scope | None:
+    """Return what the gate checks for revisions.
+
+    shared holds the paths of the files that can change what a check finds in
+    any file, such as the Lock. A range that changes one checks every file.
+    """
     match revisions:
         case Change(base, head):
-            return change_scope(worktree, base, head)
+            scope = change_scope(worktree, base, head)
         case Merge(commit):
-            return merge_scope(worktree, commit)
+            scope = merge_scope(worktree, commit)
         case Push(before, after):
-            return push_scope(worktree, before, after)
+            scope = push_scope(worktree, before, after)
         case None:
             return full_scope()
+    return None if scope is None else _widen(worktree, scope, shared)
+
+
+def _widen(worktree: Worktree, scope: Scope, shared: Collection[str]) -> Scope:
+    """Check every file when scope's range changes a file of shared.
+
+    A rename counts as a deletion and an addition, so either path matches.
+    """
+    if scope.files is None:
+        return scope
+    listed = _git(
+        worktree, "diff", "--name-only", "--no-renames", "-z", *scope.files, "--"
+    )
+    changed = {os.fsdecode(name) for name in listed.stdout.split(b"\0") if name}
+    touched = sorted(changed.intersection(shared))
+    if not touched:
+        return scope
+    return replace(
+        scope,
+        files=None,
+        refs=scope.files,
+        reason=f"The gate checks every file, because {touched[0]} changed, which "
+        "can change what any check finds. It scans the commits in "
+        f"{scope.history}.",
+    )
 
 
 def full_scope() -> Scope:

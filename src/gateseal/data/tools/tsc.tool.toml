@@ -1,6 +1,7 @@
 kind = "node-project"
 stages = ["push", "ci"]
 scope = "project"
+start_files = ["package.json", "package-lock.json", "pnpm-lock.yaml", "tsconfig.json"]
 
 # tsc reads the project's own tsconfig.json and resolves imports from its
 # node_modules, which gateseal's own hook installs from the lockfile first.

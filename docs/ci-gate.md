@@ -10,7 +10,7 @@ Each run uses a hosted `ubuntu-24.04` machine or a [machine of your own](#machin
 2. Check the machine. Download uv and mise, and check their SHA-256.
 3. Install the gateseal release that the Lock (`gateseal.lock`) pins, and check the generated files against the Lock.
 4. Run `gateseal fetch`. It installs pre-commit, downloads each selected release binary, such as Betterleaks, and builds the hook environments. A download that fails stops the job here, [before any check](#a-failed-download).
-5. Run `gateseal gate`. It runs the selected hooks and repository hooks on the files that the event changed. This includes each hook that runs at `git push`.
+5. Run `gateseal gate`. It runs the selected hooks and repository hooks on the files that the event changed, or on every file when it changed the Lock or [another file that every check reads](#what-the-gate-checks). This includes each hook that runs at `git push`.
 6. The gate then scans the event's commits with each tool that can scan history, such as Betterleaks.
 
 Steps 2 and 3 are a short bash script. Each later step runs one `gateseal` command. In a CI job, `gateseal gate` reads the event from the provider's variables. For an event that it does not handle, it stops with exit code 2 and names the event.
@@ -19,7 +19,15 @@ A dependency audit, such as [`python-audit`](built-in-tools.md), asks a vulnerab
 
 ## What the gate checks
 
-The gate gives pre-commit the range of the event, so the hooks check only the changed files. A hook with the `project` scope, such as Pyright, checks the whole project. A project hook that lists file types, such as the mutation tests, starts only when a changed file has one of those types.
+The gate gives pre-commit the range of the event, so the hooks check the changed files. A hook with the `project` scope, such as Pyright, checks the whole project. A project hook that lists file types, such as the mutation tests, starts only when a file it checks has one of those types.
+
+Some files change what a check finds in every file. When the event changes one of them, the gate checks all tracked files, and its result names the file:
+
+- The Lock, `gateseal.lock`.
+- Each file that gateseal generates, such as `.pre-commit-config.yaml` and a tool's configuration in `.gateseal/`.
+- The start files of each selected tool, such as `uv.lock` and `pyproject.toml` for the Python tests, or `package.json` and its lockfile for the TypeScript checks. See [Tool definitions](tool-definitions.md#shared-fields).
+
+The history scan still reads only the event's commits. A gateseal upgrade or a dependency update thus takes as long as a manual run.
 
 | Event | Files checked | History scanned |
 | --- | --- | --- |

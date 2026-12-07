@@ -467,3 +467,26 @@ def test_a_change_that_adds_a_baseline_entry_fails(shop):
         "src/shop/pricing.py shipping: a change may not add an entry to "
         ".crap-baseline.toml." in shown
     )
+
+
+def test_a_change_to_a_start_file_alone_checks_every_file_in_the_gate(installed, shop):
+    base = shop.git("rev-parse", "HEAD").strip()
+    edited = shop.appended("pyproject.toml", "# The shop's settings.\n")
+    head = shop.commit({"pyproject.toml": edited})
+    result, hooks = gate(installed, shop, base, head, 0)
+    assert "because pyproject.toml changed" in details(result)
+    assert hooks["coverage-run"] == hooks["crap-score-python"] == "passed", hooks
+
+
+def test_a_widened_gate_still_mutates_the_lines_of_its_range(installed, shop):
+    base = shop.git("rev-parse", "HEAD").strip()
+    head = shop.commit(
+        {
+            "pyproject.toml": shop.appended("pyproject.toml", "# Settings.\n"),
+            "src/shop/pricing.py": shop.appended("src/shop/pricing.py", DISCOUNT),
+        }
+    )
+    result, hooks = gate(installed, shop, base, head, 1)
+    assert "because pyproject.toml changed" in details(result)
+    assert hooks["pytestmut"] == "failed", hooks
+    assert f"scope: lines changed against {base}" in details(result)

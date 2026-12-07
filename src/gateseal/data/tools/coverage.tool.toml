@@ -10,6 +10,7 @@
 kind = "uv-project"
 stages = ["push", "ci"]
 scope = "project"
+start_files = ["uv.lock", "pyproject.toml"]
 
 [source]
 package = "coverage"
