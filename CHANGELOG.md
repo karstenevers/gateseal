@@ -20,6 +20,13 @@ change the manifest, policy or lock format, and its entry says how to move.
   0.1.4, which match a `.crap-baseline.toml` entry to a Python file in a
   folder on Windows. The install page lists what is tested on Windows. The
   generated CI job still runs on Linux.
+- The CI gate checks every tracked file when a pull request, merge group or
+  push changes the Lock, a file that gateseal generates, such as a tool's
+  configuration, or a start file of a selected tool, such as `uv.lock` or
+  `package.json`. Before, it checked only the changed files, so a green gate
+  could hide a failure in a file that the change did not touch. The result
+  names the file. A tool definition lists its start files in the new
+  `start_files` field.
 - gateseal runs on Linux on arm64 with glibc. A commit, `gateseal fetch` and
   the CI gate work there, and a `release-binary` definition may map
   `linux-arm64`. To run the gate on an arm64 runner, name it with the

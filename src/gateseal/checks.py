@@ -19,7 +19,7 @@ from gateseal.compiler_release import CHECK_HOOK
 from gateseal.diagnostics import COLOR, Result
 from gateseal.environments import clean_environment
 from gateseal.hook_results import FINDING, hook_results
-from gateseal.managed_files import CONFIG
+from gateseal.managed_files import CONFIG, LOCK
 from gateseal.processes import Timed, execute, execute_timed, pre_commit_command
 from gateseal.tools import reports
 from gateseal.tools.model import (
@@ -140,6 +140,10 @@ def gate(
         ci.require_checked_out(worktree, scope.head)
     fetch.fetch(locked, python)
     env = dict(os.environ) | OFFLINE
+    if scope.refs is not None:
+        base, head = scope.refs
+        env |= {name: base for name in ("PRE_COMMIT_FROM_REF", "PRE_COMMIT_ORIGIN")}
+        env |= {name: head for name in ("PRE_COMMIT_TO_REF", "PRE_COMMIT_SOURCE")}
     clean = _diff(worktree, "--quiet").returncode == 0 if in_ci else None
     reports.clear(locked.root, locked.selection.hooks)
     pre_commit = execute_timed(
@@ -182,6 +186,20 @@ def gate(
         scope.reason, process.returncode, outcomes, missing, details, entries
     )
     return replace(result, notes=over, check_times=times)
+
+
+def shared_inputs(locked: lock.Locked) -> frozenset[str]:
+    """Return the files whose change can change what a check finds in any file.
+
+    These are the Lock, every file that gateseal generates from it, such as a
+    tool's configuration, and the start files of each selected tool. The
+    Lock records the Manifest's checksum, so a change to the Manifest changes
+    the Lock too.
+    """
+    start_files = (
+        path for tool in locked.selection.tools for path in tool.definition.start_files
+    )
+    return frozenset({LOCK, *locked.snapshot.outputs, *start_files})
 
 
 def _reported_hooks(locked: lock.Locked) -> tuple[Hook, ...]:
