@@ -562,7 +562,7 @@ def _result(before: dict[str, object], plan: Plan, written: tuple[str, ...]) -> 
     if lock.ledger_pin(before) != lock.ledger_pin(after):
         steps.append(
             f"Have each developer run uvx gateseal@{__version__} setup, so git "
-            f"commit runs pre-commit {PRE_COMMIT}."
+            f"commit runs pre-commit {PRE_COMMIT} or newer."
         )
     if written:
         steps.append("Review git diff, then stage and commit the changed files.")

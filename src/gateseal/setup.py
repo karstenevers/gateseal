@@ -1,7 +1,9 @@
 """Set up pre-commit and its commit launcher once per machine.
 
 gateseal setup installs the pre-commit version that gateseal names, on the
-Python that gateseal names, into a folder that gateseal owns. It writes
+Python that gateseal names, into a folder that gateseal owns. A newer
+pre-commit there stays, because one machine serves clones on several gateseal
+releases, and each release accepts its own pre-commit or a newer one. It writes
 pre-commit's commit launcher into a Git template folder there and names that
 folder in the global init.templateDir, so Git copies the launcher into every
 new clone. It changes no PATH and no tool that the user installed. Undoing it is
@@ -39,7 +41,7 @@ from gateseal.processes import MINIMUM_GIT, execute, find_git, find_tool
 from gateseal.python_releases import first_trusted, trusted
 from gateseal.tools.mise import mise_problem, require_mise
 from gateseal.tools.model import LAUNCHERS
-from gateseal.validation import version_key
+from gateseal.validation import STABLE, version_key
 from gateseal.worktree import Worktree, locate_worktree
 
 PYTHON = "3.14"
@@ -92,10 +94,14 @@ and the second start finds nothing to upload.
 """
 
 PROBE = (
-    "import importlib.metadata, platform; "
+    "import importlib.metadata, platform, pre_commit.__main__; "
     "print(platform.python_version(), importlib.metadata.version('pre-commit'))"
 )
-"""Print the owned install's Python and pre-commit versions."""
+"""Print the owned install's Python and pre-commit versions, once pre-commit imports.
+
+The import is the module that python -m pre_commit runs, because a partial
+install can hold pre-commit's version without its code.
+"""
 
 
 UTF_8 = ["-X", "utf8"]
@@ -165,8 +171,10 @@ def run(clone: Path | None) -> Result:
     configured = _template_configured(git, layout.template)
     _refuse_hooks_path(git, Path("/") if worktree is None else worktree.root)
     changed: list[str] = []
-    if not _installed(layout, PRE_COMMIT, home):
+    found = _owned_pre_commit_version(layout, home)
+    if not _serves(found):
         _install(uv, layout, PRE_COMMIT, home)
+        found = PRE_COMMIT
         changed.append(str(layout.tools / "pre-commit"))
     if _place_launcher(layout, _launcher(layout, home)):
         changed.append(str(layout.launcher))
@@ -179,7 +187,7 @@ def run(clone: Path | None) -> Result:
         changed.append(TEMPLATE_SETTING)
     state = "are set up" if changed else "were already set up"
     message = (
-        f"pre-commit {PRE_COMMIT} and its commit launcher {state}. "
+        f"pre-commit {found} and its commit launcher {state}. "
         "Every new clone runs pre-commit at git commit."
     )
     next_steps = ("Run gateseal setup --refresh in each clone you made before.",)
@@ -339,12 +347,13 @@ def git_setting(git: str, root: Path, *options: str) -> str | None:
 
 
 def require_pre_commit() -> str:
-    """Return the Python of the owned pre-commit, which must start.
+    """Return the Python of the owned pre-commit, which must start and serve.
 
     A file that exists is not enough, so the install reports its versions.
     """
     layout = Layout(data_root())
-    if not _installed(layout, PRE_COMMIT, Path.home()):
+    found = _owned_pre_commit_version(layout, Path.home())
+    if found is None:
         raise GatesealError(
             "needs_setup",
             f"The pre-commit that gateseal setup installs under {layout.tools} is "
@@ -352,13 +361,25 @@ def require_pre_commit() -> str:
             3,
             "gateseal setup",
         )
+    if not _serves(found):
+        raise GatesealError(
+            "needs_setup",
+            f"gateseal {__version__} needs pre-commit {PRE_COMMIT} or newer, but "
+            f"gateseal setup installed pre-commit {found} under {layout.tools}.",
+            3,
+            f"uvx gateseal@{__version__} setup",
+        )
     return str(layout.python)
 
 
-def _installed(layout: Layout, pre_commit: str, home: Path) -> bool:
-    """Return whether the owned install runs pre-commit on the named Python."""
+def _owned_pre_commit_version(layout: Layout, home: Path) -> str | None:
+    """Return the owned install's pre-commit version, or None when it cannot run.
+
+    It cannot run when it does not start, or when its Python is not a trusted
+    release of PYTHON.
+    """
     if not layout.python.exists():
-        return False  # pytestmut: skip[return.none] -- run tests only its truth
+        return None
     reported = execute(
         [str(layout.python), "-I", "-c", PROBE],
         home,
@@ -366,18 +387,28 @@ def _installed(layout: Layout, pre_commit: str, home: Path) -> bool:
         allow_failure=True,
     )
     python, _, version = reported.stdout.decode().strip().partition(" ")
-    return python.startswith(PYTHON + ".") and trusted(python) and version == pre_commit
+    runs = python.startswith(PYTHON + ".") and trusted(python)
+    return version if runs and STABLE.fullmatch(version) else None
+
+
+def _serves(found: str | None) -> bool:
+    """Tell whether the owned pre-commit at version found can run this release.
+
+    A pre-commit runs every configuration whose minimum_pre_commit_version it
+    meets, so a newer one serves too.
+    """
+    return found is not None and version_key(found) >= version_key(PRE_COMMIT)
 
 
 def install_pre_commit() -> None:
-    """Install the owned pre-commit unless it starts, as a CI job does.
+    """Install the owned pre-commit unless one that serves starts, as a CI job does.
 
     The job never clones, so it needs no launcher, template folder or global
     Git setting.
     """
     home = Path.home()
     layout = Layout(data_root())
-    if not _installed(layout, PRE_COMMIT, home):
+    if not _serves(_owned_pre_commit_version(layout, home)):
         _install(_find_uv(home), layout, PRE_COMMIT, home)
 
 

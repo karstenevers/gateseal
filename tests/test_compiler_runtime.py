@@ -1,21 +1,19 @@
-import dataclasses
 import json
 
 import pytest
 from conftest import TRACKED, preserved
 from gateseal import __version__
-from gateseal.compiler_release import PRE_COMMIT, REPOSITORY
+from gateseal.compiler_release import REPOSITORY
 from gateseal.diagnostics import GatesealError
 from gateseal.manifest import BundledSource, parse_manifest, render, resolve
 from gateseal.policy import load_bundled_policy
 from installation import (
-    install,
     next_release,
     package_version,
     process,
+    runtime_release,
     success,
     tag_release,
-    versioned_package,
 )
 
 PRE_COMMIT_EXCEPTION = (
@@ -77,18 +75,6 @@ def test_pre_commit_exception_stops_configure_and_check(installed, prepared):
         refused = installed.cli(prepared, "check", code=2)
         assert refused["code"] == "runtime_exception"
     assert success(["git", "status", "--porcelain"], prepared).stdout == ""
-
-
-def runtime_release(installed, directory, version, pre_commit):
-    """Install a release at version that runs pre_commit."""
-    package = versioned_package(directory / "package", version)
-    path = package / "src" / "gateseal" / "compiler_release.py"
-    pinned = f'PRE_COMMIT = "{PRE_COMMIT}"\n'
-    assert pinned in path.read_text()
-    path.write_text(path.read_text().replace(pinned, f'PRE_COMMIT = "{pre_commit}"\n'))
-    return package, dataclasses.replace(
-        install(directory, package), environment=installed.environment
-    )
 
 
 @pytest.fixture(scope="module")

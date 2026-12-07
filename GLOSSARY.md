@@ -51,7 +51,7 @@
 
 <a id="compiler-runtime"></a>The **Compiler Runtime** is the pre-commit version a gateseal release names and the Python that setup installs for it.
 
-<a id="setup"></a>**Setup** installs that pre-commit and configures new clones to use its commit launcher.
+<a id="setup"></a>**Setup** installs that pre-commit, or keeps a newer one already there, and configures new clones to use its commit launcher.
 
 <a id="launcher"></a>A **Launcher** is an executable hook of pre-commit in a clone. The commit launcher runs at `git commit`. The push launcher runs at `git push`, in a clone whose selection has a hook at a push.
 

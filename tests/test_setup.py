@@ -13,12 +13,13 @@ import shlex
 import shutil
 import sys
 from dataclasses import dataclass
+from importlib.metadata import version
 from pathlib import Path
 
 import pre_commit
 import pytest
 from conftest import MODE_BITS, ON_WINDOWS, SYSTEM_PATH
-from gateseal import setup
+from gateseal import __version__, setup
 from gateseal.cli import main
 from gateseal.diagnostics import GatesealError
 from gateseal.python_releases import FIRST_TRUSTED
@@ -30,6 +31,10 @@ GIT = shutil.which("git")
 UV = shutil.which("uv")
 SITE = Path(pre_commit.__file__).parents[1]
 MISE = "2026.10.25 linux-x64 (2026-10-25)"
+INSTALLED = version("pre-commit")
+"""The pre-commit that the stand-in uv installs: the tests' own."""
+OLDER = "4.0.0"
+NEWER = "9.9.9"
 
 RUN_GIT = f"import subprocess\nsys.exit(subprocess.run([{GIT!r}, *args]).returncode)\n"
 """The end of a stand-in Git that runs the real Git."""
@@ -220,6 +225,40 @@ def test_only_the_pre_commit_that_setup_installed_is_required(machine):
     assert setup.require_pre_commit() == str(python)
 
 
+def test_a_release_accepts_a_newer_pre_commit_and_names_an_older_one(
+    machine, monkeypatch
+):
+    gateseal("setup")
+    python = str(setup.Layout(machine.root).python)
+    monkeypatch.setattr(setup, "PRE_COMMIT", OLDER)
+    assert setup.require_pre_commit() == python
+    monkeypatch.setattr(setup, "PRE_COMMIT", NEWER)
+    with pytest.raises(GatesealError) as failure:
+        setup.require_pre_commit()
+    assert (failure.value.code, failure.value.exit_code, failure.value.next_step) == (
+        "needs_setup",
+        3,
+        f"uvx gateseal@{__version__} setup",
+    )
+    assert str(failure.value) == (
+        f"gateseal {__version__} needs pre-commit {NEWER} or newer, but gateseal "
+        f"setup installed pre-commit {INSTALLED} under {machine.root / 'tools'}."
+    )
+
+
+def test_setup_keeps_a_newer_pre_commit(machine, monkeypatch):
+    gateseal("setup")
+    launcher = machine.launcher.read_bytes()
+    monkeypatch.setattr(setup, "PRE_COMMIT", OLDER)
+    code, result = gateseal("setup")
+    assert (code, result["code"], result["changed"]) == (0, "already_set_up", [])
+    assert message(result).startswith(
+        f"pre-commit {INSTALLED} and its commit launcher were already set up."
+    )
+    assert len(machine.calls()) == 1
+    assert machine.launcher.read_bytes() == launcher
+
+
 def test_a_second_setup_changes_nothing(machine):
     gateseal("setup")
     config = (machine.home / ".gitconfig").read_bytes()
@@ -258,7 +297,7 @@ def test_setup_restores_a_launcher_without_execute_permission(machine):
     assert len(machine.calls()) == 1
 
 
-@pytest.mark.parametrize("named", ["python", "untrusted python", "pre-commit"])
+@pytest.mark.parametrize("named", ["python", "untrusted python", "newer pre-commit"])
 def test_setup_reinstalls_pre_commit_on_another_named_version(
     machine, monkeypatch, named
 ):
@@ -270,7 +309,7 @@ def test_setup_reinstalls_pre_commit_on_another_named_version(
         line = tuple(sys.version_info[:2])
         monkeypatch.setitem(FIRST_TRUSTED, line, sys.version_info.micro + 1)
     else:
-        monkeypatch.setattr(setup, "PRE_COMMIT", "9.9.9")
+        monkeypatch.setattr(setup, "PRE_COMMIT", NEWER)
     code, result = gateseal("setup")
     assert (code, result["changed"][0]) == (0, str(machine.root / "tools/pre-commit"))
     assert machine.calls()[1][4:6] == [
@@ -284,6 +323,20 @@ def test_setup_reinstalls_a_broken_pre_commit(machine):
     python = setup.Layout(machine.root).python
     python.unlink()
     python.symlink_to(machine.home / "removed python")
+    code, result = gateseal("setup")
+    assert (code, result["code"]) == (0, "set_up")
+    assert len(machine.calls()) == 2
+
+
+def test_setup_reinstalls_a_newer_pre_commit_without_its_code(machine):
+    gateseal("setup")
+    (pth,) = (machine.root / "tools" / "pre-commit").rglob("test.pth")
+    pth.unlink()
+    info = pth.parent / f"pre_commit-{NEWER}.dist-info"
+    info.mkdir()
+    (info / "METADATA").write_text(f"Name: pre-commit\nVersion: {NEWER}\n")
+    with pytest.raises(GatesealError, match="missing or does not start"):
+        setup.require_pre_commit()
     code, result = gateseal("setup")
     assert (code, result["code"]) == (0, "set_up")
     assert len(machine.calls()) == 2
