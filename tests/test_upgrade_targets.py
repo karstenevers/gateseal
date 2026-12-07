@@ -443,7 +443,7 @@ def test_a_gateseal_move_names_setup_of_the_new_release(policies):
     setup, review = result.next_steps
     assert setup == (
         f"Have each developer run uvx gateseal@{__version__} setup, so git commit "
-        "runs pre-commit 4.7.0."
+        "runs pre-commit 4.7.0 or newer."
     )
     assert "git diff" in review
     moved = f"gateseal 0.0.9 at {'a' * 40} to {__version__} at {PIN.commit}: upgrade."

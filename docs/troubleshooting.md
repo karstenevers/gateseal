@@ -43,7 +43,11 @@ To keep the setting, install the launchers in that directory:
 
 ## A command reports needs_setup
 
-Run `gateseal setup`. Then retry. `gateseal run` and `gate` need the pre-commit that setup installs. If a commit asks for a newer pre-commit, update your own installation, or run setup with the gateseal release that `gateseal.lock` names.
+Run `gateseal setup` with the gateseal release that `gateseal.lock` names. Then retry. `gateseal run` and `gate` need the pre-commit that setup installs, at their release's version or newer. Setup keeps a newer pre-commit, so after it, repositories on other gateseal releases still work. The commands of gateseal 0.3.0 and older accept only their own pre-commit, though commits still pass: move a repository on such a release to a newer one with [`gateseal upgrade`](upgrade.md).
+
+## A commit asks for a newer pre-commit
+
+The repository's gateseal release needs a newer pre-commit than the one that runs the commit. If you ran `gateseal setup`, run it again with the release that `gateseal.lock` names. Otherwise, update your own pre-commit. Commits in repositories on older releases still pass with the newer pre-commit.
 
 ## A command reports download_failed
 

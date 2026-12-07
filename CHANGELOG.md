@@ -91,6 +91,12 @@ change the manifest, policy or lock format, and its entry says how to move.
 
 ### Fixed
 
+- `gateseal setup` keeps a newer pre-commit than its release names, and each
+  release accepts its own pre-commit or a newer one. A developer with
+  repositories on two releases that name different pre-commit versions no
+  longer alternates between their setups. The commands of gateseal 0.3.0 and
+  older still accept only their own pre-commit. When setup's pre-commit is too old,
+  `needs_setup` names the version found and the version needed.
 - A committed `.gitleaksignore` or `.betterleaksignore` no longer hides a
   finding from the history scan of Betterleaks in the CI gate. The scan reads
   the worktree's Git directory, which a definition's `history.args` name as

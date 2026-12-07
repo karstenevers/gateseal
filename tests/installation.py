@@ -10,9 +10,10 @@ import re
 import shutil
 import subprocess
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
+from gateseal.compiler_release import PRE_COMMIT
 from gateseal.setup import python_request
 
 PACKAGE = Path(__file__).resolve().parents[1]
@@ -265,6 +266,18 @@ BUILD_INPUTS = (
 )
 """The files of a package that its wheel is built from, its hook definition, and
 the line endings Git checks them out with."""
+
+
+def runtime_release(installed, directory, version, pre_commit):
+    """Install a release at version that runs pre_commit, beside installed."""
+    package = versioned_package(directory / "package", version)
+    path = package / "src" / "gateseal" / "compiler_release.py"
+    pinned = f'PRE_COMMIT = "{PRE_COMMIT}"\n'
+    assert pinned in path.read_text()
+    path.write_text(path.read_text().replace(pinned, f'PRE_COMMIT = "{pre_commit}"\n'))
+    return package, replace(
+        install(directory, package), environment=installed.environment
+    )
 
 
 def tag_release(origin, version, package=PACKAGE):

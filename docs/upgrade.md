@@ -19,7 +19,7 @@ To return to the policy's pinned version, supply its exact version. A bare compo
 
 To move gateseal itself, run `gateseal upgrade` using the target release. A bundled policy change can require `--policy bundled`. Change tool versions afterwards.
 
-Review the changed Manifest (`gateseal.toml`), Lock (`gateseal.lock`), and generated files, such as the CI file. Stage the files. Commit them together. A later commit builds any newly selected hook environments. If the release needs a newer pre-commit, each developer updates pre-commit or runs setup for that release.
+Review the changed Manifest (`gateseal.toml`), Lock (`gateseal.lock`), and generated files, such as the CI file. Stage the files. Commit them together. A later commit builds any newly selected hook environments. If the release needs a newer pre-commit, each developer updates pre-commit or runs setup for that release. Setup keeps the newer pre-commit, so a developer's repositories on older releases still work. The commands of gateseal 0.3.0 and older, such as `gateseal run`, accept only their own pre-commit, so move those repositories too.
 
 ## Upgrade gateseal and a team policy together
 
