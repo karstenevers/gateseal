@@ -7,6 +7,15 @@ change the manifest, policy or lock format, and its entry says how to move.
 
 ## [Unreleased]
 
+To move a repository from 0.2.0 or 0.3.0, run `gateseal upgrade` with this
+release, or `gateseal upgrade --policy bundled` if the repository uses the
+bundled policy. A team policy from Git moves first: set `schema = 6` in
+`policy.toml`, run `gateseal policy lock` with this release and tag the
+result as a new release. Then move each repository with
+`gateseal upgrade --policy-tag <new tag>`. Review the changed files and commit
+them together. Each developer then installs this release and runs
+`gateseal fetch` once in each clone.
+
 ### Added
 
 - A repository can follow the releases of its team policy. `gateseal upgrade
@@ -132,6 +141,14 @@ change the manifest, policy or lock format, and its entry says how to move.
   `` `^[\^~]?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$` ``.
 
 ## [0.3.0] - 2026-11-28
+
+To move a repository from 0.2.0, run `gateseal upgrade` with 0.3.0, or
+`gateseal upgrade --policy bundled` if the repository uses the bundled policy.
+It rewrites the generated CI file, which names the pinned release and no
+longer holds a weekly run unless the Manifest sets `schedule = true`. Review
+the changed files and commit them together. A team policy started from the 0.3.0 bundled policy
+with `gateseal policy init` requires 0.3.0, so an older gateseal stops on it
+with `incompatible_compiler`.
 
 ### Added
 
