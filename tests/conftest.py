@@ -11,7 +11,7 @@ from pathlib import Path
 
 import mise_cache
 import pytest
-from gateseal import __version__, lock, platforms
+from gateseal import __version__, lock, platforms, setup
 from gateseal.compiler_release import REPOSITORY, GatesealPin
 from gateseal.policy import load_bundled_policy
 from gateseal.tools.npm_package import NpmTool
@@ -38,7 +38,6 @@ COMMANDS = (
     "run",
     "fetch",
     "gate",
-    "setup",
     "status",
 )
 """Every command but policy, which works on a policy directory, not a worktree."""
@@ -225,8 +224,8 @@ def pytest_configure(config):
 
     Every test process gets an empty home under pytest's temporary root, which
     --basetemp or PYTEST_DEBUG_TEMPROOT chooses, so no test reads or writes
-    the developer's Git configuration, pre-commit or mise. gateseal setup never
-    runs in this home. The installed fixture makes a second home for it. uv
+    the developer's Git configuration, pre-commit or mise. gateseal installs no
+    pre-commit in this home. The installed fixture makes a second home for it. uv
     keeps the developer's cache and Pythons. UV_PROJECT_ENVIRONMENT is unset,
     so uv installs each test project in its own .venv. GITHUB_ACTIONS and
     TF_BUILD are unset, so text output prints a warning as Warning: even when a
@@ -298,7 +297,7 @@ def home(tmp_path_factory, pytestconfig):
 
 @contextlib.contextmanager
 def on_machine(installation):
-    """Run the block in installation's home, where gateseal setup ran."""
+    """Run the block in installation's home, where gateseal installed pre-commit."""
     with pytest.MonkeyPatch.context() as patch:
         for name in MACHINE:
             patch.setenv(name, installation.environment[name])
@@ -317,12 +316,42 @@ def release_tag():
         yield
 
 
+SET_UP = (setup.set_up, setup.installed_pre_commit_python)
+"""setup's functions that install pre-commit and launchers."""
+
+
+def unexpected_pre_commit():
+    pytest.fail("A test in this process started setup.installed_pre_commit_python.")
+
+
+@pytest.fixture(scope="session", autouse=True)
+def no_setup():
+    """Keep commands in this process from installing pre-commit or launchers.
+
+    Outside CI, setup.set_up would install pre-commit with uv and the launchers
+    in each clone that a test configures, also in a fixture of a wider scope.
+    A test that needs pre-commit stands in for setup.installed_pre_commit_python.
+    """
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(setup, "set_up", lambda worktree: ((), ()))
+        patch.setattr(setup, "installed_pre_commit_python", unexpected_pre_commit)
+        yield
+
+
+@pytest.fixture
+def own_setup(monkeypatch):
+    """Give setup's own functions back, for a fixture that makes its own home.
+
+    They install pre-commit with uv into the home that they find.
+    """
+    monkeypatch.setattr(setup, "set_up", SET_UP[0])
+    monkeypatch.setattr(setup, "installed_pre_commit_python", SET_UP[1])
+
+
 @pytest.fixture(autouse=True)
 def machine_home(request):
-    """Give a test of the installed command the home that gateseal setup ran in.
-
-    Its Git then copies the commit launcher into each new clone, and a commit
-    runs the pre-commit of that home.
+    """Give a test of the installed command the home where gateseal installed
+    pre-commit, which a commit in a clone that gateseal set up runs.
     """
     if "installed" not in request.fixturenames:
         yield
@@ -368,7 +397,7 @@ def release_archives(tmp_path_factory):
 
 @pytest.fixture(scope="session")
 def installed(gateseal_origin, release_archives, tmp_path_factory):
-    """Install the wheel, and set up a home of its own as gateseal setup does.
+    """Install the wheel, with a home of its own that holds the owned pre-commit.
 
     The home's Git reaches gateseal's repository at gateseal_origin. Git
     rewrites every URL that starts with REPOSITORY, and the longest match
@@ -390,7 +419,8 @@ def installed(gateseal_origin, release_archives, tmp_path_factory):
             )
         installation = install(base)
         installation.environment["MISE_CACHE_DIR"] = os.environ["MISE_CACHE_DIR"]
-        installation.cli(Path.home(), "setup")
+        warm = clone(base / "warm origin", base / "warm clone")
+        installation.cli(warm, "configure", "--capability", "hygiene")
     return installation
 
 
@@ -412,7 +442,6 @@ def next_installed(installed, gateseal_origin, tmp_path_factory):
 def adopt(installation, root):
     """Configure root with installation's gateseal and commit its files."""
     installation.cli(root, "configure", "--capability", "hygiene")
-    installation.cli(root, "setup", "--refresh")
     success(["git", "add", *TRACKED], root)
     success(["git", "commit", "-m", "Adopt hygiene"], root)
     return root
@@ -439,7 +468,6 @@ def prepared(installed, tmp_path_factory):
 @pytest.fixture
 def adopted(installed, configured):
     (configured / "notes.txt").write_bytes(b"original\n")
-    installed.cli(configured, "setup", "--refresh")
     success(["git", "add", *TRACKED, "notes.txt"], configured)
     success(["git", "commit", "-m", "Adopt hygiene"], configured)
     return configured

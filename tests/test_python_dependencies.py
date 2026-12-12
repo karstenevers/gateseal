@@ -339,7 +339,6 @@ def test_the_audit_runs_only_in_the_gate(installed, origin, service, tmp_path):
         'run = "scripts/ready.sh"\nstages = ["push", "ci"]\n'
     )
     installed.cli(consumer, "configure", env=env)
-    installed.cli(consumer, "setup", "--refresh", env=env)
     service.requests.clear()
     success(["git", "add", "-A"], consumer)
     result, output = commit(consumer, env)

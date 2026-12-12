@@ -1,21 +1,18 @@
-"""Set up pre-commit and its commit launcher once per machine.
+"""Install the owned pre-commit, and the launchers that a clone asks for.
 
-gateseal setup installs the pre-commit version that gateseal names, on the
-Python that gateseal names, into a folder that gateseal owns. A newer
+gateseal installs the pre-commit version that it names, on the Python that it
+names, into a folder that it owns, when a command first needs it. A newer
 pre-commit there stays, because one machine serves clones on several gateseal
-releases, and each release accepts its own pre-commit or a newer one. It writes
-pre-commit's commit launcher into a Git template folder there and names that
-folder in the global init.templateDir, so Git copies the launcher into every
-new clone. It changes no PATH and no tool that the user installed. Undoing it is
-unsetting init.templateDir and deleting the tools, bin and git-template folders
-under data_root().
+releases, and each release accepts its own pre-commit or a newer one. It
+changes no PATH, no global Git setting and no tool that the user installed.
 
-The template holds no push launcher: with one there, Git LFS cannot write its
-own push hook in a new clone, and a push then uploads no Git LFS object. A
-clone gets its push launcher from pre-commit install, which keeps the hook of
-Git LFS and runs it first. gateseal setup --refresh also writes UPLOAD_HOOK
-beside the push launcher, for Git LFS set up after it, and has Git LFS write
-its own hook once the push launcher is gone.
+A local command in a clone with a Lock also makes the clone's launchers the
+ones its configuration asks for, so no other repository runs pre-commit at
+git commit. It removes no launcher: the push launcher stays on a branch
+without checks at a push, because another branch can need it. An earlier
+gateseal named a template folder in the global init.templateDir, which Git
+copied into every new clone, so such a command then deletes the launcher
+there, the folder once it is empty, and that setting.
 """
 
 import contextlib
@@ -25,29 +22,29 @@ import re
 import shlex
 import sysconfig
 import tempfile
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
 from gateseal import __version__
 from gateseal.compiler_release import MINIMUM_UV, PRE_COMMIT
-from gateseal.diagnostics import GatesealError, Note, Result
+from gateseal.diagnostics import GatesealError, Note
 from gateseal.environments import tool_environment, uv_environment
 from gateseal.lfs_check import SET_UP
 from gateseal.lfs_check import UPLOAD as STARTS_UPLOAD
 from gateseal.managed_files import CONFIG, read_optional, write_atomic
-from gateseal.processes import MINIMUM_GIT, execute, find_git, find_tool
+from gateseal.processes import execute, find_tool
 from gateseal.python_releases import first_trusted, trusted
-from gateseal.tools.mise import mise_problem, require_mise
 from gateseal.tools.model import LAUNCHERS
 from gateseal.validation import STABLE, version_key
-from gateseal.worktree import Worktree, locate_worktree
+from gateseal.worktree import Worktree
 
 PYTHON = "3.14"
-"""The Python line that setup installs pre-commit on."""
+"""The Python line that gateseal installs pre-commit on."""
 
 TEMPLATE_SETTING = "init.templateDir"
+"""The global Git setting that an earlier gateseal wrote and set_up unsets."""
 
 UPLOAD_HOOK = "hook.gateseal-lfs-upload"
 """The push hook of Git's configuration that starts the upload of Git LFS.
@@ -76,7 +73,7 @@ UPLOAD = (
     ),
     (f"{UPLOAD_HOOK}.event", "pre-push"),
 )
-"""The settings of UPLOAD_HOOK, in the order setup writes them.
+"""The settings of UPLOAD_HOOK, in the order set_up writes them.
 
 Git refuses to start any hook while an event names no command, so the command
 comes first. Git runs the command in a shell, with the push's arguments, and
@@ -110,6 +107,15 @@ UTF_8 = ["-X", "utf8"]
 Windows writes text in its code page otherwise.
 """
 
+AGAIN = "run the command again."
+
+PRE_COMMIT_ID = b"# ID: 138fd403232d2ddd5efb44317e38bf03"
+"""The line by which pre-commit install tells a launcher of its own.
+
+It writes a new launcher over such a file, and moves any other file to
+<launcher>.legacy.
+"""
+
 
 def python_request() -> str:
     """Return the uv request for a trusted release of PYTHON, such as ~=3.14.10.
@@ -120,7 +126,7 @@ def python_request() -> str:
 
 
 def data_root() -> Path:
-    """Return the folder that holds everything gateseal setup installs."""
+    """Return the folder that holds the pre-commit that gateseal installs."""
     data = Path(os.environ.get("XDG_DATA_HOME", ""))
     base = data if data.is_absolute() else Path.home() / ".local" / "share"
     return Path(os.path.realpath(base / "gateseal"))
@@ -128,7 +134,7 @@ def data_root() -> Path:
 
 @dataclass(frozen=True)
 class Layout:
-    """The folders under data_root() and the files setup writes in them."""
+    """The folders under data_root()."""
 
     root: Path
 
@@ -148,65 +154,64 @@ class Layout:
 
     @property
     def template(self) -> Path:
+        """The template folder that an earlier gateseal named in TEMPLATE_SETTING."""
         return self.root / "git-template"
 
-    @property
-    def launcher(self) -> Path:
-        return self.template / "hooks" / "pre-commit"
 
-
-def run(clone: Path | None) -> Result:
-    """Converge this machine on the owned pre-commit and its launcher.
-
-    Every check runs before the first change, so a missing tool or another
-    template folder changes nothing. With clone, that existing clone, which
-    Git's template never reaches, also gets the launchers it asks for.
-    """
-    home = Path.home()
-    git = _require(home, "Git", MINIMUM_GIT, find_git)
-    uv = _require(home, "uv", MINIMUM_UV, _find_uv)
-    notes = _mise_notes()
-    worktree = None if clone is None else locate_worktree(clone)
+def installed_pre_commit_python() -> str:
+    """Return the Python of the owned pre-commit, installing it first when needed."""
     layout = Layout(data_root())
-    configured = _template_configured(git, layout.template)
-    _refuse_hooks_path(git, Path("/") if worktree is None else worktree.root)
-    changed: list[str] = []
-    found = _owned_pre_commit_version(layout, home)
-    if not _serves(found):
-        _install(uv, layout, PRE_COMMIT, home)
-        found = PRE_COMMIT
-        changed.append(str(layout.tools / "pre-commit"))
-    if _place_launcher(layout, _launcher(layout, home)):
-        changed.append(str(layout.launcher))
-    if not configured:
-        execute(
-            [git, "config", "--global", TEMPLATE_SETTING, str(layout.template)],
-            home,
-            tool_environment(),
-        )
-        changed.append(TEMPLATE_SETTING)
-    state = "are set up" if changed else "were already set up"
-    message = (
-        f"pre-commit {found} and its commit launcher {state}. "
-        "Every new clone runs pre-commit at git commit."
-    )
-    next_steps = ("Run gateseal setup --refresh in each clone you made before.",)
-    if worktree is not None:
-        refreshed, kept = _refresh(worktree, layout)
+    _install(layout)
+    return str(layout.python)
+
+
+def set_up(worktree: Worktree) -> tuple[tuple[str, ...], tuple[Note, ...]]:
+    """Converge a clone with a Lock, and this machine, on what its commits need.
+
+    That is the owned pre-commit, the launchers that the clone's configuration
+    asks for, and no template folder from an earlier gateseal. Return what
+    changed and the notes to show. A core.hooksPath keeps the launchers as they
+    are, because Git would skip them. The template goes last, so a command that
+    stops before it leaves the setting for the next command to remove and name.
+    """
+    layout = Layout(data_root())
+    changed = [str(layout.tools / "pre-commit")] if _install(layout) else []
+    folder = git_setting(worktree.git, worktree.root, "core.hooksPath")
+    if folder is None:
+        refreshed, notes = _refresh(worktree, layout)
         changed += refreshed
-        notes += kept
-        message += f" So does the clone at {worktree.root}."
-        next_steps = ()
-    if not changed:
-        message += " Nothing changed."
-    return Result(
-        "setup",
-        "set_up" if changed else "already_set_up",
-        message,
-        changed=tuple(changed),
-        next_steps=next_steps,
-        notes=notes,
-    )
+    else:
+        shown = os.fsencode(folder).decode(errors="replace")
+        notes = (
+            Note(
+                "warning",
+                "custom_hooks_path",
+                f"Git's core.hooksPath names {shown}, so Git skips the launchers "
+                f"in {worktree.hooks}, and gateseal left them as they are.",
+            ),
+        )
+    retired, note = _retire_template(worktree.git, layout)
+    return (*changed, *retired), (*notes, *note)
+
+
+def pre_commit_problem() -> str | None:
+    """Say why the owned pre-commit cannot serve this release, or None when it can.
+
+    It installs nothing, so gateseal status can report it.
+    """
+    layout = Layout(data_root())
+    found = _owned_pre_commit_version(layout)
+    if found is None:
+        return (
+            f"The pre-commit that gateseal installs under {layout.tools} is "
+            "missing or does not start."
+        )
+    if not _serves(found):
+        return (
+            f"gateseal {__version__} needs pre-commit {PRE_COMMIT} or newer, but "
+            f"pre-commit {found} is installed under {layout.tools}."
+        )
+    return None
 
 
 def require_uv(uv: str, root: Path) -> None:
@@ -226,98 +231,80 @@ def require_uv(uv: str, root: Path) -> None:
 
 
 def _find_uv(home: Path) -> str:
-    uv = find_tool("uv")
-    require_uv(uv, home)
-    return uv
-
-
-def _require(home: Path, name: str, minimum: str, find: Callable[[Path], str]) -> str:
-    """Return find's tool, or refuse a missing one by its minimum version."""
+    """Return the uv that installs pre-commit, or refuse a missing or old one."""
     try:
-        return find(home)
+        uv = find_tool("uv")
     except GatesealError as exc:
         if exc.code != "missing_prerequisite":
             raise
         raise GatesealError(
             "missing_prerequisite",
-            f"gateseal setup needs {name} {minimum} or later, and none is on PATH.",
+            f"gateseal needs uv {MINIMUM_UV} or later to install pre-commit, and "
+            "none is on PATH.",
             4,
-            f"Install {name} {minimum} or later, then run gateseal setup again.",
+            f"Install uv {MINIMUM_UV} or later, then {AGAIN}",
         ) from exc
+    require_uv(uv, home)
+    return uv
 
 
-def _mise_notes() -> tuple[Note, ...]:
-    """Warn about a missing, old or broken mise, which only some Policies need."""
-    try:
-        require_mise(tool_environment())
-    except GatesealError as exc:
-        need = (
-            "A Policy with a release binary or an npm tool, such as Betterleaks or "
-            "Prettier, needs"
-        )
-        return (Note("warning", exc.code, mise_problem(need, exc)),)
-    return ()
+def _retire_template(git: str, layout: Layout) -> tuple[list[str], tuple[Note, ...]]:
+    """Remove the template of an earlier gateseal that the global setting names.
 
-
-def _template_configured(git: str, template: Path) -> bool:
-    """Return whether init.templateDir names template; refuse another folder."""
-    folder = os.environ.get("GIT_TEMPLATE_DIR")
-    if folder is not None and not _names(folder, template):
-        raise GatesealError(
-            "template_conflict",
-            f"GIT_TEMPLATE_DIR is set to {shlex.quote(folder)}, so Git ignores "
-            f"{TEMPLATE_SETTING} and gateseal setup changed nothing.",
-            next_step="Unset GIT_TEMPLATE_DIR where your shell sets it, then run "
-            "gateseal setup again.",
-        )
+    Return what changed and the note to show. The launcher and the folder go
+    first, so a run that stops between the steps leaves the setting, which the
+    next run finds. Files that gateseal did not write stay, and keep the
+    setting too. Git unsets the setting in the file that defines it, which the
+    global file may include; where Git cannot, the note says where it stays.
+    """
+    home = Path.home()
     found = git_setting(
-        git, Path("/"), "--show-origin", "-z", "--type=path", TEMPLATE_SETTING
+        git, home, "--global", "--show-origin", "-z", "--type=path", TEMPLATE_SETTING
     )
     if found is None:
-        return False  # pytestmut: skip[return.none] -- the caller tests its truth
+        return [], ()
     origin, folder, _ = found.split("\0")
-    if not _names(folder, template):
-        source = ""
-        next_step = (
-            f"Remove the {TEMPLATE_SETTING} setting where it is set, then run "
-            "gateseal setup again."
+    if (
+        not Path(folder).is_absolute()
+        or Path(os.path.realpath(folder)) != layout.template
+    ):
+        return [], ()
+    hooks = layout.template / "hooks"
+    with contextlib.suppress(OSError):
+        if PRE_COMMIT_ID in (hooks / "pre-commit").read_bytes():
+            (hooks / "pre-commit").unlink()
+    for empty in (hooks, layout.template):
+        with contextlib.suppress(OSError):
+            empty.rmdir()
+    if os.path.lexists(layout.template):
+        left = (
+            f"{layout.template}, the template of an earlier gateseal that the "
+            f"global {TEMPLATE_SETTING} names, holds files that gateseal did not "
+            "write, so the setting stays. Move or delete them, then run the "
+            "command again."
         )
-        if origin.startswith("file:"):
-            path = str(Path(origin.removeprefix("file:")))
-            source = f" in {path}"
-            next_step = (
-                f"Keep what you need from {folder}, run git config --file "
-                f"{shlex.quote(path)} --unset {TEMPLATE_SETTING}, then run "
-                "gateseal setup again."
-            )
-        raise GatesealError(
-            "template_conflict",
-            f"Git's {TEMPLATE_SETTING}{source} already names {folder}, so gateseal "
-            "setup changed nothing.",
-            next_step=next_step,
+        return [], (Note("warning", "template_kept", left),)
+    defined = origin.removeprefix("file:")
+    unset = execute(
+        [git, "config", "--file", defined, "--unset", TEMPLATE_SETTING],
+        home,
+        tool_environment(),
+        allow_failure=True,
+    )
+    if unset.returncode != 0:
+        kept = (
+            f"Git could not unset {TEMPLATE_SETTING} in {defined}, which names "
+            f"{layout.template}, the template of an earlier gateseal. Remove the "
+            "setting from that file."
         )
-    return True
-
-
-def _names(folder: str, template: Path) -> bool:
-    """Return whether folder is an absolute path to template, symlinks resolved."""
-    return Path(folder).is_absolute() and Path(os.path.realpath(folder)) == template
-
-
-def _refuse_hooks_path(git: str, root: Path) -> None:
-    """Refuse core.hooksPath as Git sees it from root: Git then skips the launcher.
-
-    root is the filesystem root for new clones and the clone itself for --refresh.
-    """
-    folder = git_setting(git, root, "core.hooksPath")
-    if folder is not None:
-        raise GatesealError(
-            "custom_hooks_path",
-            f"Git's core.hooksPath names {folder}, so Git would skip the commit "
-            "launcher.",
-            next_step="Remove the core.hooksPath setting, then run "
-            "gateseal setup again.",
-        )
+        return [], (Note("warning", "template_setting_kept", kept),)
+    removed = (
+        f"gateseal unset the global {TEMPLATE_SETTING} and deleted "
+        f"{layout.template}, so new clones no longer run pre-commit at "
+        "git commit. A clone of a gateseal repository gets its launcher "
+        "from its first gateseal command."
+    )
+    return [TEMPLATE_SETTING], (Note("info", "template_removed", removed),)
 
 
 def git_setting(git: str, root: Path, *options: str) -> str | None:
@@ -325,7 +312,7 @@ def git_setting(git: str, root: Path, *options: str) -> str | None:
 
     The setting's name comes last in options. The value decodes as a file name
     does, so bytes that are not UTF-8 survive a comparison with a path. Any
-    failure but Git's exit code 1 for an unset setting stops setup.
+    failure but Git's exit code 1 for an unset setting stops the command.
     """
     found = execute(
         [git, "config", "--includes", "--get", *options],
@@ -338,41 +325,12 @@ def git_setting(git: str, root: Path, *options: str) -> str | None:
     if found.returncode != 0:
         detail = (found.stdout + found.stderr).decode("utf-8", errors="replace")
         raise GatesealError(
-            "tool_failed",
-            detail,
-            4,
-            "Fix what Git reports, then run gateseal setup again.",
+            "tool_failed", detail, 4, f"Fix what Git reports, then {AGAIN}"
         )
     return os.fsdecode(found.stdout).removesuffix("\n")
 
 
-def require_pre_commit() -> str:
-    """Return the Python of the owned pre-commit, which must start and serve.
-
-    A file that exists is not enough, so the install reports its versions.
-    """
-    layout = Layout(data_root())
-    found = _owned_pre_commit_version(layout, Path.home())
-    if found is None:
-        raise GatesealError(
-            "needs_setup",
-            f"The pre-commit that gateseal setup installs under {layout.tools} is "
-            "missing or does not start.",
-            3,
-            "gateseal setup",
-        )
-    if not _serves(found):
-        raise GatesealError(
-            "needs_setup",
-            f"gateseal {__version__} needs pre-commit {PRE_COMMIT} or newer, but "
-            f"gateseal setup installed pre-commit {found} under {layout.tools}.",
-            3,
-            f"uvx gateseal@{__version__} setup",
-        )
-    return str(layout.python)
-
-
-def _owned_pre_commit_version(layout: Layout, home: Path) -> str | None:
+def _owned_pre_commit_version(layout: Layout) -> str | None:
     """Return the owned install's pre-commit version, or None when it cannot run.
 
     It cannot run when it does not start, or when its Python is not a trusted
@@ -380,12 +338,17 @@ def _owned_pre_commit_version(layout: Layout, home: Path) -> str | None:
     """
     if not layout.python.exists():
         return None
-    reported = execute(
-        [str(layout.python), "-I", "-c", PROBE],
-        home,
-        tool_environment(),
-        allow_failure=True,
-    )
+    try:
+        reported = execute(
+            [str(layout.python), "-I", "-c", PROBE],
+            Path.home(),
+            tool_environment(),
+            allow_failure=True,
+        )
+    except GatesealError as exc:
+        if exc.code != "tool_unavailable":
+            raise
+        return None
     python, _, version = reported.stdout.decode().strip().partition(" ")
     runs = python.startswith(PYTHON + ".") and trusted(python)
     return version if runs and STABLE.fullmatch(version) else None
@@ -400,54 +363,45 @@ def _serves(found: str | None) -> bool:
     return found is not None and version_key(found) >= version_key(PRE_COMMIT)
 
 
-def install_pre_commit() -> None:
-    """Install the owned pre-commit unless one that serves starts, as a CI job does.
+def _install(layout: Layout) -> bool:
+    """Install PRE_COMMIT with uv unless a pre-commit that serves starts.
 
-    The job never clones, so it needs no launcher, template folder or global
-    Git setting.
+    --force replaces the executables of an earlier install in the bin folder,
+    which uv keeps when the tools folder is gone. Return whether it installed.
     """
+    if _serves(_owned_pre_commit_version(layout)):
+        return False  # pytestmut: skip[return.none] -- set_up tests only its truth
     home = Path.home()
-    layout = Layout(data_root())
-    if not _serves(_owned_pre_commit_version(layout, home)):
-        _install(_find_uv(home), layout, PRE_COMMIT, home)
-
-
-def _install(uv: str, layout: Layout, pre_commit: str, home: Path) -> None:
-    """Install pre-commit with uv into the tool folders that gateseal owns."""
     env = dict(
         uv_environment(),
         UV_TOOL_DIR=str(layout.tools),
         UV_TOOL_BIN_DIR=str(layout.root / "bin"),
     )
     execute(
-        [uv, "tool", "install", "--reinstall", "--python", python_request()]
-        + [f"pre-commit=={pre_commit}"],
+        [_find_uv(home), "tool", "install", "--reinstall", "--force", "--python"]
+        + [python_request(), f"pre-commit=={PRE_COMMIT}"],
         home,
         env,
-        next_step="Fix what uv reports, then run the command again.",
+        next_step=f"Fix what uv reports, then {AGAIN}",
     )
+    return True
 
 
-def _launcher(layout: Layout, home: Path) -> bytes:
-    """Return the commit launcher that the owned pre-commit writes."""
+def commit_launcher() -> bytes:
+    """Return the commit launcher that the owned pre-commit writes.
+
+    The owned pre-commit must serve, as pre_commit_problem tells. Its cache
+    goes in the scratch folder too, so gateseal status changes nothing.
+    """
+    python = str(Layout(data_root()).python)
     with tempfile.TemporaryDirectory() as scratch:
         execute(
-            [str(layout.python), "-I", *UTF_8, "-m", "pre_commit", "init-templatedir"]
+            [python, "-I", *UTF_8, "-m", "pre_commit", "init-templatedir"]
             + ["--hook-type", "pre-commit", scratch],
-            home,
-            tool_environment(),
+            Path.home(),
+            dict(tool_environment(), PRE_COMMIT_HOME=str(Path(scratch) / "cache")),
         )
         return (Path(scratch) / "hooks" / "pre-commit").read_bytes()
-
-
-def _place_launcher(layout: Layout, launcher: bytes) -> bool:
-    """Write launcher into the template unless it is there and executable."""
-    current = read_optional(layout.launcher.parent, layout.launcher.name)
-    stale = current != launcher or not os.access(layout.launcher, os.X_OK)
-    if stale:
-        layout.launcher.parent.mkdir(parents=True, exist_ok=True)
-        write_atomic(layout.launcher, launcher, 0o755)
-    return stale
 
 
 def push_launcher(commit: bytes) -> bytes:
@@ -517,7 +471,7 @@ def _config_asks_for_push_launcher(root: Path) -> bool:
     return isinstance(asked, list) and LAUNCHERS[1] in asked
 
 
-def asks_for_push_launcher(worktree: Worktree) -> bool:
+def _asks_for_push_launcher(worktree: Worktree) -> bool:
     """Tell whether a worktree of the clone asks for the push launcher.
 
     The worktrees of a clone share its launchers, so one that runs a hook at a
@@ -543,25 +497,29 @@ def _refresh(worktree: Worktree, layout: Layout) -> tuple[list[str], tuple[Note,
     pre-commit install writes the commit launcher, and the push launcher when a
     selected hook runs at a push. It keeps an earlier hook as <launcher>.legacy
     and runs it first, so that hook names an interpreter pre-commit can start.
-    A launcher that is current stays as it is. A push launcher of an earlier
-    refresh that no configuration asks for any more runs no check and keeps
-    Git LFS from writing its push hook, so pre-commit uninstall removes it and
-    puts the kept hook back. UPLOAD_HOOK comes and
-    goes with the push launcher, and Git LFS takes the upload over from it
-    where no push hook is left.
+    A launcher that is current stays as it is, and so does a push launcher that
+    no configuration asks for any more: it runs no check, and the branch that
+    asked for it may come back. A hook that pre-commit install would lose stays
+    too, and a warning says how to make room for the launcher.
     """
     pre_commit = [str(layout.python), "-I", *UTF_8, "-m", "pre_commit"]
-    step = "Fix what pre-commit reports, then run gateseal setup --refresh."
+    step = f"Fix what pre-commit reports, then {AGAIN}"
     commit, push = (worktree.hooks / name for name in LAUNCHERS)
-    launcher = layout.launcher.read_bytes()
+    launcher = commit_launcher()
     current = {commit: (launcher, True), push: (push_launcher(launcher), True)}
-    asked = asks_for_push_launcher(worktree)
+    asked = _asks_for_push_launcher(worktree)
     before = _launchers(worktree.hooks)
     stale = [
         path
         for path in ((commit, push) if asked else (commit,))
         if before.get(path) != current[path]
     ]
+    blocked = {
+        path: note
+        for path in stale
+        if (note := _lost_hook_warning(path, before.get(path))) is not None
+    }
+    stale = [path for path in stale if path not in blocked]
     if stale:
         execute(
             [*pre_commit, "install", "--allow-missing-config"]
@@ -570,15 +528,7 @@ def _refresh(worktree: Worktree, layout: Layout) -> tuple[list[str], tuple[Note,
             tool_environment(),
             next_step=step,
         )
-    if not asked and before.get(push, (None,))[0] == current[push][0]:
-        execute(
-            [*pre_commit, "uninstall", "--hook-type", push.name],
-            worktree.root,
-            tool_environment(),
-            next_step=step,
-        )
-    found = _upload_hook_settings(worktree)
-    after = _hand_upload_to_git_lfs(worktree, _launchers(worktree.hooks), found)
+    after = _launchers(worktree.hooks)
     changed = [path for path in (commit, push) if before.get(path) != after.get(path)]
     kept = tuple(
         Note(
@@ -591,78 +541,42 @@ def _refresh(worktree: Worktree, layout: Layout) -> tuple[list[str], tuple[Note,
         if path in after and (legacy := path.with_name(path.name + ".legacy")).exists()
     )
     names = [str(path) for path in changed]
-    names += _name_kept_hooks_through_env(after)
-    left = after.get(push)
-    blocks = left is not None and not _starts_upload(left)
-    return names + _converge_upload_hook(worktree, found, asked, blocks), kept
+    names += _name_kept_hooks_through_env(path for path in after if path not in blocked)
+    upload = _converge_upload_hook(worktree, asked, after.get(push))
+    return names + upload, (*blocked.values(), *kept)
+
+
+def _lost_hook_warning(path: Path, found: tuple[bytes, bool] | None) -> Note | None:
+    """Return the warning for a hook that pre-commit install would lose, or None.
+
+    found is the hook as _launchers read it. pre-commit writes a launcher
+    through a link, into the file that it links to, and moves another tool's
+    hook over an earlier <launcher>.legacy.
+    """
+    legacy = path.with_name(path.name + ".legacy")
+    if path.is_symlink():
+        reason = (
+            "it is a link, and pre-commit install could change the file that it "
+            "links to. Replace the link with a copy of that file"
+        )
+    elif found and PRE_COMMIT_ID not in found[0] and os.path.lexists(legacy):
+        reason = (
+            f"pre-commit install would move it over {legacy}. Merge the two into "
+            f"{legacy.name} and delete {path.name}"
+        )
+    else:
+        return None
+    return Note(
+        "warning",
+        "hook_kept",
+        f"gateseal left the hook {path} as it is, because {reason}, then run "
+        "gateseal fetch.",
+    )
 
 
 def _starts_upload(hook: tuple[bytes, bool]) -> bool:
     """Tell whether Git can start a hook that _launchers read, and it starts Git LFS."""
     return hook[1] and STARTS_UPLOAD.search(hook[0]) is not None
-
-
-def _hand_upload_to_git_lfs(
-    worktree: Worktree,
-    launchers: dict[Path, tuple[bytes, bool]],
-    found: list[tuple[str, ...]],
-) -> dict[Path, tuple[bytes, bool]]:
-    """Return the launchers once Git LFS has taken the upload over from UPLOAD_HOOK.
-
-    found is the clone's settings of UPLOAD_HOOK, which stay until Git LFS has
-    a push hook, so a refresh that stopped here takes the upload over at its
-    next run. Git LFS writes its push hook only when its filter next runs, so
-    where UPLOAD would start Git LFS and no push hook is left, git lfs update
-    writes it now, and a push before that run uploads too. The push hook, not
-    the exit code, tells the result: Git LFS writes that hook first, so a
-    conflict on one of its other hooks still hands the upload over.
-    """
-    push = worktree.hooks / LAUNCHERS[1]
-    if push in launchers or not found or not _uses_git_lfs(worktree):
-        return launchers
-    updated = execute(
-        [worktree.git, "lfs", "update"],
-        worktree.root,
-        tool_environment(),
-        allow_failure=True,
-    )
-    launchers = _launchers(worktree.hooks)
-    if push not in launchers:
-        output = (updated.stdout + updated.stderr).decode("utf-8", errors="replace")
-        raise GatesealError(
-            "tool_failed",
-            f"git lfs update wrote no push hook at {push}, so {UPLOAD_HOOK} "
-            f"stays. Output of Git LFS:\n{output}",
-            4,
-            "Fix what Git LFS reports, then run gateseal setup --refresh.",
-        )
-    return launchers
-
-
-def _uses_git_lfs(worktree: Worktree) -> bool:
-    """Tell whether UPLOAD would start Git LFS in the clone.
-
-    Git LFS is set up, the clone holds its objects, and git lfs starts.
-    """
-    return (
-        _succeeds(worktree, "config", "--get-regexp", SET_UP)
-        and (
-            (worktree.common_dir / "lfs").is_dir()
-            or _succeeds(worktree, "config", "--get", "lfs.storage")
-        )
-        and _succeeds(worktree, "lfs", "version")
-    )
-
-
-def _succeeds(worktree: Worktree, *arguments: str) -> bool:
-    """Tell whether a Git command in the clone exits 0."""
-    done = execute(
-        [worktree.git, *arguments],
-        worktree.root,
-        tool_environment(),
-        allow_failure=True,
-    )
-    return done.returncode == 0
 
 
 def _upload_hook_settings(worktree: Worktree) -> list[tuple[str, ...]]:
@@ -671,7 +585,7 @@ def _upload_hook_settings(worktree: Worktree) -> list[tuple[str, ...]]:
         [worktree.git, "config", "--local", "--list", "-z"],
         worktree.root,
         tool_environment(),
-        next_step="Fix what Git reports, then run gateseal setup --refresh.",
+        next_step=f"Fix what Git reports, then {AGAIN}",
     ).stdout
     return [
         tuple(entry.split("\n", 1))
@@ -681,19 +595,22 @@ def _upload_hook_settings(worktree: Worktree) -> list[tuple[str, ...]]:
 
 
 def _converge_upload_hook(
-    worktree: Worktree, found: list[tuple[str, ...]], asked: bool, blocks: bool
+    worktree: Worktree, asked: bool, left: tuple[bytes, bool] | None
 ) -> list[str]:
-    """Give the clone exactly the settings of UPLOAD, or none when not asked.
+    """Give the clone exactly the settings of UPLOAD when asked or beside a push
+    launcher, and keep them until the push hook file starts Git LFS.
 
-    found is the clone's settings of UPLOAD_HOOK. A push hook file that refresh
-    leaves and that uploads nothing, such as a push launcher that pre-commit
-    install rewrote or a file that Git cannot start, keeps Git LFS from writing
-    its own, so blocks keeps UPLOAD_HOOK that the clone has.
+    left is the push hook file as _launchers read it, or None. A push launcher,
+    asked for or not, keeps Git LFS from writing its own hook. A file that Git
+    cannot start, or no file at all, leaves no other upload either.
     Return UPLOAD_HOOK when the clone's Git configuration changed.
     """
     git = [worktree.git, "config", "--local"]
-    step = "Fix what Git reports, then run gateseal setup --refresh."
-    wanted = list(UPLOAD) if asked or (blocks and found) else []
+    step = f"Fix what Git reports, then {AGAIN}"
+    found = _upload_hook_settings(worktree)
+    launcher = left is not None and PRE_COMMIT_ID in left[0]
+    uploads = left is not None and _starts_upload(left)
+    wanted = list(UPLOAD) if asked or launcher or (found and not uploads) else []
     if found == wanted:
         return []
     if found:

@@ -1,6 +1,6 @@
 # Try gateseal in a scratch repository
 
-Create a repository and watch a check fix trailing whitespace. Install [gateseal and pre-commit](install.md) first. Git needs a name and email address for the commits. The first commit needs network access.
+Create a repository and watch a check fix trailing whitespace. Install [gateseal](install.md) first. Git needs a name and email address for the commits. The first commit needs network access.
 
 From a directory outside a repository, run:
 
@@ -8,7 +8,6 @@ From a directory outside a repository, run:
 git init -b main gateseal-demo
 cd gateseal-demo
 gateseal configure --capability hygiene
-pre-commit install
 git add -A
 git commit -m 'Adopt gateseal'
 ```

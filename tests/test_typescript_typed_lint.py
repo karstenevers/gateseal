@@ -57,7 +57,6 @@ def module_project(request, installed, tmp_path_factory):
         project.git("config", "user.email", "gateseal@example.invalid")
         write_project(project.clone, manager)
         installed.cli(project.clone, "configure", *ADOPT, env=project.env)
-        installed.cli(project.clone, "setup", "--refresh", env=project.env)
         project.commit()
         project.git("tag", "adopted")
         project.git("push", "--quiet", "--no-verify", "origin", "main")

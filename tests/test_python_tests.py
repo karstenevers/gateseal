@@ -202,7 +202,6 @@ def module_shop(installed, tmp_path_factory):
         success(["uv", "lock"], shop.clone, installed.environment)
         flags = [option for name in CAPABILITIES for option in ("--capability", name)]
         installed.cli(shop.clone, "configure", *flags)
-        installed.cli(shop.clone, "setup", "--refresh")
         shop.git("add", "-A")
         shop.git("commit", "--quiet", "-m", "Adopt the test checks")
         code, shown = shop.push()

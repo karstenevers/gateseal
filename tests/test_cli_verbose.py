@@ -37,7 +37,7 @@ def configured(tmp_path_factory):
 @pytest.fixture
 def clone(configured, monkeypatch):
     root, python = configured
-    monkeypatch.setattr(setup, "require_pre_commit", lambda: python)
+    monkeypatch.setattr(setup, "installed_pre_commit_python", lambda: python)
     return root
 
 

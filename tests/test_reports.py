@@ -386,7 +386,7 @@ def gate(locked, monkeypatch, written=(), status=0, **statuses):
         lines.append(f"say({name + '.' * 9 + ended!r})")
     script = INSTALLED + "\n".join([*lines, f"sys.exit({status})\n"])
     python = program(locked.root.parent / "stand-in" / "python", script)
-    monkeypatch.setattr(setup, "require_pre_commit", lambda: str(python))
+    monkeypatch.setattr(setup, "installed_pre_commit_python", lambda: str(python))
     return checks.gate(stand_in_worktree(locked.root), locked, EVERY_FILE)
 
 

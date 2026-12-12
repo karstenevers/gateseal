@@ -47,7 +47,7 @@ class Download:
 
 
 def run(locked: lock.Locked) -> Result:
-    entries = fetch(locked, setup.require_pre_commit())
+    entries = fetch(locked, setup.installed_pre_commit_python())
     return Result(
         "fetch",
         "fetched",

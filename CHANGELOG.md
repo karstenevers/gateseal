@@ -20,9 +20,9 @@ change the manifest, policy or lock format, and its entry says how to move.
   program may come in a zip archive. The bundled policy records the Windows
   archives of Betterleaks, OSV-Scanner and Node. A team policy locked before
   this release keeps loading; run `gateseal policy lock` in it to add the
-  Windows archives. On Windows, `gateseal setup --refresh` changes a kept
-  hook that starts with `#!/bin/sh`, such as the push hook of Git LFS, into
-  one that pre-commit can start. The bundled policy pins the CRAP hooks at
+  Windows archives. On Windows, a command that installs the hooks changes a
+  kept hook that starts with `#!/bin/sh`, such as the push hook of Git LFS,
+  into one that pre-commit can start. The bundled policy pins the CRAP hooks at
   0.1.4, which match a `.crap-baseline.toml` entry to a Python file in a
   folder on Windows. The install page lists what is tested on Windows. The
   generated CI job still runs on Linux.
@@ -50,6 +50,20 @@ change the manifest, policy or lock format, and its entry says how to move.
 
 ### Changed
 
+- gateseal no longer sets Git's global `init.templateDir`, so a clone without
+  `gateseal.lock` runs no hook of gateseal at `git commit` and prints nothing.
+  `gateseal setup` and its `--refresh` flag are gone. In a clone with
+  `gateseal.lock`, `gateseal configure`, `upgrade`, `run`, `fetch` and `gate`
+  install pre-commit, the commit launcher, and the push launcher where the
+  configuration asks for one, so a teammate runs `gateseal fetch` once in a
+  new clone. `run` and `gate` install pre-commit on first need instead of
+  stopping with `needs_setup`. A command leaves a launcher it cannot replace
+  safely, such as a link or another tool's hook beside a `.legacy` file, and
+  names it, and it leaves the launchers alone where `core.hooksPath` is set.
+  The first such command on a machine that ran the earlier setup unsets
+  `init.templateDir` and deletes gateseal's `git-template` folder. A clone
+  made before keeps the launcher that Git copied into it; remove it with
+  `pre-commit uninstall` where there is no `gateseal.lock`.
 - The built-in test checks, `python-tests`, `typescript-vitest` and
   `typescript-jest`, run at every push and in every CI gate, whatever changed.
   A change to a file that the tests read, such as a YAML file, a template or
@@ -97,12 +111,12 @@ change the manifest, policy or lock format, and its entry says how to move.
 
 ### Fixed
 
-- `gateseal setup` keeps a newer pre-commit than its release names, and each
-  release accepts its own pre-commit or a newer one. A developer with
-  repositories on two releases that name different pre-commit versions no
-  longer alternates between their setups. The commands of gateseal 0.3.0 and
-  older still accept only their own pre-commit. When setup's pre-commit is too old,
-  `needs_setup` names the version found and the version needed.
+- gateseal keeps a newer pre-commit than its release names, and each release
+  accepts its own pre-commit or a newer one. A developer with repositories on
+  two releases that name different pre-commit versions no longer alternates
+  between their installs. The commands of gateseal 0.3.0 and older still
+  accept only their own pre-commit. When the installed pre-commit is too old,
+  `gateseal status` names the version found and the version needed.
 - A committed `.gitleaksignore` or `.betterleaksignore` no longer hides a
   finding from the history scan of Betterleaks in the CI gate. The scan reads
   the worktree's Git directory, which a definition's `history.args` name as

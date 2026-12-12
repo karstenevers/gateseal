@@ -4,12 +4,12 @@ Git LFS uploads a push's objects from its own pre-push hook, and pre-commit's
 push launcher takes that hook's place. pre-commit install keeps a hook it
 finds as pre-push.legacy and runs it first, so Git LFS keeps uploading when it
 was set up before the launcher. Set up later, Git LFS cannot write its hook.
-gateseal setup --refresh then uploads from a push hook of Git's configuration,
-but a plain pre-commit install writes none, and a push passes without an
-upload. This hook stops that push when a file of the index, or a commit that
-the remote lacks, is of Git LFS. pre-commit builds it from gateseal's
-repository at the commit the Lock pins and runs it at every push of a
-selection with a push hook.
+A gateseal command in the clone then uploads from a push hook of Git's
+configuration, but a plain pre-commit install writes none, so a push passes
+without an upload. This hook stops that push when a file of the index, or a
+commit that the remote lacks, is of Git LFS. pre-commit builds it from
+gateseal's repository at the commit the Lock pins and runs it at every push
+of a selection with a push hook.
 """
 
 import os
@@ -156,11 +156,11 @@ def check(git: str, root: Path, remote: str | None = None) -> None:
         "This repository tracks files with Git LFS, but no push hook of this "
         "clone starts Git LFS, so a push uploads no LFS object.",
         # git lfs update --force and pre-commit install would replace a kept hook.
-        next_step="Run gateseal setup --refresh, or add the line "
+        next_step="Run gateseal fetch, or add the line "
         f'git lfs pre-push "$@" to the hook {kept} and make that file '
         "executable. Then push again."
         if kept.exists()
-        else "Run gateseal setup --refresh, or git lfs update --force and then "
+        else "Run gateseal fetch, or git lfs update --force and then "
         "pre-commit install. Then push again.",
     )
 

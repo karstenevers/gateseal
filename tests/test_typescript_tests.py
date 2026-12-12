@@ -250,7 +250,6 @@ def adopted(installed, root, files, capabilities=VITEST, manager="npm"):
             (shop.clone / name).write_text(text)
         flags = [option for name in capabilities for option in ("--capability", name)]
         installed.cli(shop.clone, "configure", *flags)
-        installed.cli(shop.clone, "setup", "--refresh")
         write_lockfile(shop, manager)
         shop.git("add", "-A")
         shop.git("commit", "--quiet", "-m", "Adopt the test checks")

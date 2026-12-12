@@ -70,11 +70,11 @@ OWN_HOOKS = {
 """The name of each hook that gateseal's repository defines, by ID."""
 
 MINIMUM_UV = "0.13.6"
-"""The oldest uv that gateseal setup accepts: the first that downloads Python
-3.14.10."""
+"""The oldest uv that gateseal installs pre-commit with: the first that
+downloads Python 3.14.10."""
 
 PRE_COMMIT = "4.7.0"
-"""The pre-commit this release runs: gateseal setup installs it, and the
+"""The pre-commit this release runs: gateseal installs it, and the
 generated configuration names it as the oldest pre-commit to run."""
 
 

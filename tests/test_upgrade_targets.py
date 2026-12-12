@@ -433,16 +433,16 @@ def test_an_exception_entry_names_the_version_and_the_pin(policies):
     assert all(value in entry["message"] for value in named)
 
 
-def test_a_gateseal_move_names_setup_of_the_new_release(policies):
+def test_a_gateseal_move_names_fetch_of_the_new_release(policies):
     after = lock_document(policies["bundled"])
     before = released(after, "0.0.9", "a" * 40)
     result = upgrade._result(
         before, upgrade.Plan({LOCK: canonical(after)}, ()), (LOCK,)
     )
     assert (result.code, result.changed) == ("upgraded", (LOCK,))
-    setup, review = result.next_steps
-    assert setup == (
-        f"Have each developer run uvx gateseal@{__version__} setup, so git commit "
+    fetch, review = result.next_steps
+    assert fetch == (
+        f"Have each developer run uvx gateseal@{__version__} fetch, so git commit "
         "runs pre-commit 4.7.0 or newer."
     )
     assert "git diff" in review

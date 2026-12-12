@@ -49,11 +49,11 @@
 <a id="policy-node"></a>The **Policy Node** is the Node version that a policy pins in `node`. Every tool from npm runs on it, whatever Node the machine has.
 <a id="report"></a>A **Report** is a file that one hook writes and a later hook reads, such as coverage data. Git ignores it.
 
-<a id="compiler-runtime"></a>The **Compiler Runtime** is the pre-commit version a gateseal release names and the Python that setup installs for it.
+<a id="compiler-runtime"></a>The **Compiler Runtime** is the pre-commit version a gateseal release names and the Python that gateseal installs it on. A command that needs pre-commit installs it, or keeps a newer one already there.
 
-<a id="setup"></a>**Setup** installs that pre-commit, or keeps a newer one already there, and configures new clones to use its commit launcher.
+<a id="setup"></a>**Setup** makes a clone with a Lock ready for its commits. Outside CI, `configure`, `upgrade`, `run`, `fetch`, and `gate` install the Compiler Runtime and the Launchers that the clone's configuration asks for, in that clone only.
 
-<a id="launcher"></a>A **Launcher** is an executable hook of pre-commit in a clone. The commit launcher runs at `git commit`. The push launcher runs at `git push`, in a clone whose selection has a hook at a push.
+<a id="launcher"></a>A **Launcher** is an executable hook of pre-commit in a clone. The commit launcher runs at `git commit`. The push launcher runs at `git push`. gateseal installs it in a clone whose selection has a hook at a push, and keeps it on a branch without one.
 
 <a id="ci-gate"></a>The **CI Gate** runs selected CI-stage checks and any history scans for an event.
 

@@ -125,7 +125,7 @@ def attempt(planned, monkeypatch):
     stand_ins.pre_commit.reset()
     stand_ins.scanner.reset()
     python = str(stand_ins.pre_commit.executable)
-    monkeypatch.setattr(setup, "require_pre_commit", lambda: python)
+    monkeypatch.setattr(setup, "installed_pre_commit_python", lambda: python)
     path = os.pathsep.join(
         [str(stand_ins.scanner.executable.parent), os.environ["PATH"]]
     )

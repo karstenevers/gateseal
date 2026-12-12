@@ -1,8 +1,8 @@
 """Run the selected checks with pre-commit: gateseal run and the gate.
 
-Both start the owned pre-commit that gateseal setup, or gateseal fetch in a
-CI job, installs, never one from the PATH, so a clone and CI run the same
-pre-commit. pre-commit gets the caller's environment, as it does at git commit.
+Both start the owned pre-commit, which they install first when it is missing,
+never one from the PATH, so a clone and CI run the same pre-commit. pre-commit
+gets the caller's environment, as it does at git commit.
 """
 
 import os
@@ -69,7 +69,7 @@ def run(locked: lock.Locked) -> Result:
     environment["SKIP"] = ",".join(filter(None, (environment.get("SKIP"), CHECK_HOOK)))
     process = execute(
         pre_commit_command(
-            setup.require_pre_commit(),
+            setup.installed_pre_commit_python(),
             [*hook_run(Stage.RUN), "--all-files", "--color", "never"],
         ),
         locked.root,
@@ -135,9 +135,9 @@ def gate(
         if scope.files is None
         else ["--from-ref", scope.files[0], "--to-ref", scope.files[1]]
     )
-    python = setup.require_pre_commit()
     if scope.head is not None:
         ci.require_checked_out(worktree, scope.head)
+    python = setup.installed_pre_commit_python()
     fetch.fetch(locked, python)
     env = dict(os.environ) | OFFLINE
     clean = _diff(worktree, "--quiet").returncode == 0 if in_ci else None

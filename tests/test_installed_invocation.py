@@ -38,8 +38,7 @@ def test_a_repository_path_that_names_a_command_is_not_the_command(
     installed, tmp_path, command
 ):
     path = NAMES[NAMES.index(command) + 1]
-    refresh = ["--refresh"] if command == "setup" else []
-    code, result = gateseal(installed, tmp_path, "--repo", path, command, *refresh)
+    code, result = gateseal(installed, tmp_path, "--repo", path, command)
     assert (code, result["command"], result["code"]) == (
         2,
         command,

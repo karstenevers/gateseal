@@ -61,7 +61,7 @@ class StandIn:
             edited.write_text(edit)
 
     def use(self, monkeypatch):
-        monkeypatch.setattr(setup, "require_pre_commit", lambda: self.python)
+        monkeypatch.setattr(setup, "installed_pre_commit_python", lambda: self.python)
         mise = self.state / "mise bin"
         monkeypatch.setenv("PATH", os.pathsep.join([str(mise), os.environ["PATH"]]))
 

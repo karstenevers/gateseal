@@ -3,6 +3,7 @@ import contextlib
 import os
 import sys
 from collections.abc import Generator, Mapping
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 from typing import Any, NoReturn, cast
@@ -20,7 +21,7 @@ from gateseal import (
     upgrade,
 )
 from gateseal.ci_providers import PROVIDERS, Provider
-from gateseal.diagnostics import Annotation, GatesealError, Result, redact
+from gateseal.diagnostics import Annotation, GatesealError, Note, Result, redact
 from gateseal.environments import JOB_HOME, job_environment
 from gateseal.paths import resolved
 from gateseal.worktree import (
@@ -110,7 +111,6 @@ def _parser() -> Parser:
         "gate": "gateseal gate; gateseal gate --base BASE_SHA --head HEAD_SHA; "
         "gateseal gate --merge MERGE_SHA; gateseal gate --after AFTER_SHA; "
         "gateseal gate --before BEFORE_SHA --after AFTER_SHA --json",
-        "setup": "gateseal setup; gateseal setup --refresh; gateseal setup --json",
         "status": "gateseal status --json; gateseal status --verbose",
     }
     for command, example in examples.items():
@@ -128,17 +128,6 @@ def _parser() -> Parser:
             child.add_argument("--policy-tag", help="Tag that must name the commit")
             child.add_argument(
                 "--ci", choices=sorted(PROVIDERS), help="Write the CI provider's file"
-            )
-        elif command == "setup":
-            child.add_argument(
-                "--refresh",
-                action="store_true",
-                help=(
-                    "Also install the commit launcher in the existing clone at "
-                    "--repo, and the push launcher if a selected hook runs at a "
-                    "push. Remove a push launcher that setup wrote when no "
-                    "worktree needs it"
-                ),
             )
         elif command == "gate":
             child.description = (
@@ -230,16 +219,42 @@ def _operation(arguments: argparse.Namespace, provider: Provider | None) -> Resu
     if command == "policy":
         return _policy(arguments)
     requested = Path(cast(str | None, arguments.repo) or ".").absolute()
-    if command == "setup":
-        return setup.run(requested if arguments.refresh else None)
     worktree = locate_worktree(requested)
-    if command == "configure":
-        return _configure(worktree, arguments)
-    if command == "upgrade":
-        return _upgrade(worktree, arguments, provider)
     if command == "status":
         return health.status(worktree)
-    return _locked(command, worktree, arguments, provider)
+    if command == "configure":
+        result = _configure(worktree, arguments)
+    elif command == "upgrade":
+        result = _upgrade(worktree, arguments, provider)
+    else:
+        result = _locked(command, worktree, arguments, provider)
+    if command == "check" or provider is not None or result.exit_code > 1:
+        return result
+    return _set_up(worktree, result)
+
+
+def _set_up(worktree: Worktree, result: Result) -> Result:
+    """Set up a clone with a Lock for its commits, once its command has a result.
+
+    A CI job never commits, so it needs no launcher. A command that stops, or
+    whose result is worse than checks that found something, leaves the clone
+    and the machine for the next one, which then says what it changed. The
+    command's work is done, so a failed set-up only warns.
+    """
+    try:
+        try:
+            changed, notes = setup.set_up(worktree)
+        except OSError as exc:
+            raise GatesealError("filesystem_error", str(exc)) from exc
+    except GatesealError as exc:
+        warning = Note("warning", exc.code, str(exc))
+        step = (exc.next_step,) if exc.next_step else ()
+        return replace(
+            result, notes=(*result.notes, warning), next_steps=result.next_steps + step
+        )
+    return replace(
+        result, changed=(*result.changed, *changed), notes=(*result.notes, *notes)
+    )
 
 
 def _configure(worktree: Worktree, arguments: argparse.Namespace) -> Result:
@@ -275,8 +290,8 @@ def _locked(
 ) -> Result:
     """Run a command that needs a Lock that agrees with the tracked files.
 
-    A CI job's fetch installs pre-commit first, since the job runs no setup. The
-    gate reads its event before the policy, so an unsupported event fails first.
+    The gate reads its event before the policy, so an unsupported event fails
+    first.
     """
     revisions = _revisions(arguments, provider) if command == "gate" else None
     locked = health.load(worktree)
@@ -292,8 +307,6 @@ def _locked(
     if command == "run":
         return checks.run(locked)
     if command == "fetch":
-        if provider is not None:
-            setup.install_pre_commit()
         return fetch.run(locked)
     scope = ci.plan(worktree, revisions)
     return checks.gate(worktree, locked, scope, provider is not None)

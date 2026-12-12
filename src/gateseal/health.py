@@ -1,7 +1,7 @@
 """What gateseal status checks in a clone.
 
-status reports five checks: the Lock, the pre-commit that gateseal setup
-installs, the clone's commit launcher, its push launcher, and mise. It warns
+status reports five checks: the Lock, the pre-commit that gateseal installs,
+the clone's commit launcher, its push launcher, and mise. It warns
 about settings that keep a hook from running as the Lock says, and exits 3
 when a check fails. It only observes, so it uses no network: a Policy that the
 clone has not stored fails the Lock check.
@@ -24,7 +24,8 @@ from gateseal.worktree import Worktree, operation_lock, preparation_directory
 NOT_STORED = frozenset({"policy_unavailable", "policy_content_mismatch"})
 """The codes of a Lock whose Policy this clone has not stored intact."""
 
-REFRESH = "gateseal setup --refresh"
+FETCH = "gateseal fetch"
+"""The command that installs pre-commit and the launchers, and stores the Policy."""
 
 AUTO_INSTALL = ("MISE_AUTO_INSTALL", "MISE_EXEC_AUTO_INSTALL")
 """The variables that turn off mise's install of a tool at its first use."""
@@ -89,10 +90,10 @@ def _lock(worktree: Worktree) -> tuple[Check, lock.Locked | None]:
 
 
 def _pre_commit() -> Check:
-    try:
-        python = setup.require_pre_commit()
-    except GatesealError as exc:
-        return Check("pre-commit", "failed", str(exc), exc.next_step)
+    problem = setup.pre_commit_problem()
+    if problem is not None:
+        return Check("pre-commit", "failed", problem, FETCH)
+    python = setup.Layout(setup.data_root()).python
     return Check("pre-commit", "passed", f"The pre-commit of {python} starts.")
 
 
@@ -109,42 +110,28 @@ def _launcher(name: str, hook: Path, expected: bytes | None, event: str) -> Chec
     if found is None:
         problem = f"{hook} is missing, so git {event} runs no hook."
     elif found != expected:
-        problem = f"{hook} is not the {event} launcher that gateseal setup installs."
+        problem = f"{hook} is not the {event} launcher that gateseal installs."
     elif not os.access(hook, os.X_OK):
         problem = f"{hook} is not executable, so git {event} skips it."
     else:
         return Check(name, "passed", f"{hook} is the {event} launcher.")
-    return Check(name, "failed", problem, REFRESH)
+    return Check(name, "failed", problem, FETCH)
 
 
-def _unneeded_push_launcher(
-    worktree: Worktree, hook: Path, launcher: bytes | None
-) -> bool:
-    """Tell whether hook is the push launcher while no worktree asks for it."""
-    found = _content(hook)
-    return (
-        found is not None
-        and found == launcher
-        and not setup.asks_for_push_launcher(worktree)
-    )
+def _launchers(
+    worktree: Worktree, locked: lock.Locked | None, expected: bytes | None
+) -> tuple[Check, Check]:
+    """Check the commit launcher, and the push launcher a selected hook needs.
 
-
-def _launchers(worktree: Worktree, locked: lock.Locked | None) -> tuple[Check, Check]:
-    """Check the commit launcher, and the push launcher a selected hook needs."""
+    expected is the commit launcher of the owned pre-commit, None when none serves.
+    """
     commit_hook, push_hook = (worktree.hooks / name for name in LAUNCHERS)
-    expected = _content(setup.Layout(setup.data_root()).launcher)
     commit = _launcher("launcher", commit_hook, expected, "commit")
     pushed = None if expected is None else setup.push_launcher(expected)
     if locked is None:
         why = "The Lock did not load, so its hooks are unknown."
     elif locked.selection.pushes:
         return commit, _launcher("push-launcher", push_hook, pushed, "push")
-    elif _unneeded_push_launcher(worktree, push_hook, pushed):
-        why = (
-            f"No selected hook runs at a push, so the push launcher {push_hook} runs "
-            "no check. gateseal setup --refresh removes it, so that Git LFS can "
-            "write its push hook."
-        )
     else:
         why = "No selected hook runs at a push."
     return commit, Check("push-launcher", "skipped", why)
@@ -199,8 +186,10 @@ def _without_install(binary: bool, node: bool) -> str:
 
 def _checks(worktree: Worktree) -> tuple[tuple[Check, ...], lock.Locked | None]:
     found, locked = _lock(worktree)
-    launchers = _launchers(worktree, locked)
-    return (found, _pre_commit(), *launchers, _mise(locked)), locked
+    pre_commit = _pre_commit()
+    expected = setup.commit_launcher() if pre_commit.status == "passed" else None
+    launchers = _launchers(worktree, locked, expected)
+    return (found, pre_commit, *launchers, _mise(locked)), locked
 
 
 def _warnings(worktree: Worktree, locked: lock.Locked | None) -> list[tuple[Note, str]]:
