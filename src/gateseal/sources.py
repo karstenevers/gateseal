@@ -7,11 +7,12 @@ checks the digest of a stored one. status never acquires one.
 import contextlib
 import hashlib
 import os
+import re
 import signal
 import subprocess
 import sys
 import uuid
-from collections.abc import Generator
+from collections.abc import Generator, Iterable
 from pathlib import Path
 
 from gateseal.diagnostics import GatesealError
@@ -110,6 +111,33 @@ def _stop(process: subprocess.Popen[bytes]) -> None:
     process.communicate()
 
 
+RELEASE = re.compile(r"(.*?)([0-9]+(?:\.[0-9]+)*)")
+"""A release tag: a name, then a version of numbers with dots between them."""
+
+
+def newest_release(current: str, tags: Iterable[str]) -> str | None:
+    """Return the newest release tag of the series that current belongs to.
+
+    A series is every tag with current's name and a version, such as
+    team-2026.12 and team-2027.01, and its newest tag has the highest
+    version, number by number. Every other tag is no release of the series.
+    A current tag without a version has no series, so it has no newest tag.
+    """
+    own = RELEASE.fullmatch(current)
+    if own is None:
+        return None
+
+    def version(tag: str) -> tuple[int, ...]:
+        return tuple(int(number) for number in tag[len(own[1]) :].split("."))
+
+    series = [
+        tag
+        for tag in tags
+        if (found := RELEASE.fullmatch(tag)) is not None and found[1] == own[1]
+    ]
+    return max([current, *series], key=version)
+
+
 class Remote:
     """A scratch bare repository whose origin is one policy repository.
 
@@ -200,6 +228,16 @@ class Remote:
             oid, _, ref = line.partition("\t")
             found[ref] = oid
         return found.get(name + "^{}", found.get(name))
+
+    def tags(self) -> dict[str, str]:
+        """Return every tag of origin with the commit it names."""
+        found: dict[str, str] = {}
+        listing = self.checked("ls-remote", "--tags", "origin", reading="the tags")
+        for line in listing.decode("utf-8", "replace").splitlines():
+            oid, _, ref = line.partition("\t")
+            # An annotated tag's peeled entry follows the tag's own entry.
+            found[ref.removeprefix("refs/tags/").removesuffix("^{}")] = oid
+        return found
 
     def tagged(self, tag: str) -> str:
         """Return the commit the policy repository's tag names."""

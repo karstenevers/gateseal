@@ -88,6 +88,48 @@ class GateJob:
         }
 
 
+@dataclass(frozen=True)
+class Access:
+    """How a job writes to its own repository.
+
+    url is the repository that Git pushes to, and git_config authenticates
+    that push. author is the name and the email address of the job's commits.
+    base is the branch the job runs on, and repair is the next step when the
+    repository refuses the push.
+    """
+
+    url: str
+    git_config: Mapping[str, str]
+    author: tuple[str, str]
+    base: str
+    repair: str
+
+
+@dataclass(frozen=True)
+class PullRequest:
+    """A branch of the job's repository, offered to its base branch."""
+
+    branch: str
+    base: str
+    title: str
+    body: str
+
+
+@dataclass(frozen=True)
+class Follower:
+    """The scheduled job that offers each new policy release as a pull request.
+
+    path is the file it owns, and write renders that file. access reads how the
+    job writes to its repository from the job's environment. propose opens the
+    pull request, or updates the open one of its branch, and returns its URL.
+    """
+
+    path: str
+    write: Callable[[GateJob], bytes]
+    access: Callable[[Mapping[str, str]], Access]
+    propose: Callable[[PullRequest, Mapping[str, str]], str]
+
+
 def pick_downloads() -> str:
     """Return the lines that pick the job's downloads for the machine it runs on.
 

@@ -9,6 +9,12 @@ change the manifest, policy or lock format, and its entry says how to move.
 
 ### Added
 
+- A repository can follow the releases of its team policy. `gateseal upgrade
+  --newest-policy` adopts the newest release tag of the selected Git policy
+  without naming it. On GitHub Actions, `follow_policy = true` in `[ci]` adds
+  a daily workflow that opens a pull request for each new release, with the
+  token in the secret `GATESEAL_UPGRADE_TOKEN`. See "Follow policy releases
+  automatically" in the upgrade guide.
 - A commit and a push run on Windows on x86-64, from Git Bash, PowerShell and
   cmd. A `release-binary` definition may map `windows-x64`, and a checked
   program may come in a zip archive. The bundled policy records the Windows

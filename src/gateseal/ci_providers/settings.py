@@ -20,6 +20,8 @@ LONGEST_MINUTES = 360
 """The longest job on a GitHub-hosted runner."""
 TRIGGER_KEYS = ("default_branch", "branches", "schedule")
 KEYS = {"provider", "standalone", "timeout_minutes", *TRIGGER_KEYS}
+FOLLOW = "follow_policy"
+"""The key of a provider that can follow policy releases."""
 
 
 @dataclass(frozen=True)
@@ -28,13 +30,15 @@ class CI:
 
     triggers is None when the team's own pipeline includes the job. runner is
     empty for the hosted image; otherwise it holds the provider's runner key's
-    value: the pool on Azure Pipelines, the labels on GitHub.
+    value: the pool on Azure Pipelines, the labels on GitHub. follow_policy
+    adds the provider's job that follows policy releases.
     """
 
     provider: str
     triggers: Triggers | None
     timeout_minutes: int
     runner: tuple[str, ...]
+    follow_policy: bool = False
 
 
 def parse_ci(value: object) -> CI:
@@ -50,20 +54,22 @@ def parse_ci(value: object) -> CI:
             "implement.",
             next_step="Use a gateseal compiler that implements this CI provider.",
         )
-    own = PROVIDERS[provider].runner_key
-    unknown = sorted(set(table) - KEYS - {own})
+    runner = PROVIDERS[provider].runner_key
+    own = {runner, FOLLOW} if PROVIDERS[provider].follower else {runner}
+    unknown = sorted(set(table) - KEYS - own)
     if unknown:
         raise GatesealError(
             "invalid_field",
             f"ci.{unknown[0]} is not a key of manifest.ci for provider {provider}; "
-            f"it takes {', '.join(sorted(KEYS | {own}))}.",
+            f"it takes {', '.join(sorted(KEYS | own))}.",
         )
     standalone = _boolean(table.get("standalone", True), "standalone")
     return CI(
         provider,
         _triggers(table) if standalone else _without_triggers(table),
         _timeout(table.get("timeout_minutes", TIMEOUT_MINUTES)),
-        PROVIDERS[provider].runner(table[own]) if own in table else (),
+        PROVIDERS[provider].runner(table[runner]) if runner in table else (),
+        _boolean(table.get(FOLLOW, False), FOLLOW),
     )
 
 
