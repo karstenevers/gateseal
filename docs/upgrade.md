@@ -62,6 +62,12 @@ The job runs each day, and you can start it by hand:
 
 To skip a release, leave its pull request open. A private policy uses the same token as the gate, on [GitHub](github-ci.md#private-policy-access) and on [Azure](azure-pipelines.md#private-policy-access).
 
+## What happens to the generated CI file
+
+An upgrade writes the CI file again when its content changes. A new gateseal release always does this, because the file names the pinned release.
+
+An upgrade leaves the file unchanged when its content stays the same, such as after a change that does not touch CI. If you edited the file yourself, the upgrade stops with `ownership_conflict` instead of overwriting it. Move your file aside and run the upgrade again. Then add your change through the `[ci]` keys of the Manifest, or run the gate in your own workflow ([GitHub](github-ci.md#run-the-gate-in-your-own-workflow), [Azure Pipelines](azure-pipelines.md#run-the-gate-in-your-own-pipeline)) for changes those keys do not cover.
+
 ## Recover from an interrupted upgrade
 
 If the Manifest still matches the old Lock, retry the upgrade. If a policy or tool upgrade wrote the Manifest but not the Lock, run `gateseal configure` to finish it. If a gateseal release change stopped after writing the Manifest, save any changes you need. Restore the Manifest and affected generated files to their pre-upgrade contents. Then retry.
