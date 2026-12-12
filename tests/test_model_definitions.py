@@ -197,3 +197,18 @@ def test_local_hooks_run_on_pre_commit_4_4_0_and_newer():
         require_local_hooks(hooks, "4.3.12")
     assert failure.value.code == "incompatible_runtime"
     assert all(v in str(failure.value) for v in ("betterleaks", "4.4.0", "4.3.12"))
+
+
+def test_a_definition_lists_its_start_files_from_the_repository_root():
+    listed = 'scope = "files"\nstart_files = ["uv.lock", "config/tool.toml"]'
+    definition = load_definition(
+        "gitleaks", TOOL.replace('scope = "files"', listed, 1).encode(), Origin.TEAM
+    )
+    assert definition.start_files == ("uv.lock", "config/tool.toml")
+    assert built_in_tools()["coverage"].start_files == ("uv.lock", "pyproject.toml")
+
+
+@pytest.mark.parametrize("path", ["../uv.lock", "/uv.lock", "config\\\\tool.toml"])
+def test_a_start_file_is_a_path_inside_the_repository(path):
+    message = refusal('scope = "files"', f'scope = "files"\nstart_files = ["{path}"]')
+    assert "tools.gitleaks.start_files" in message

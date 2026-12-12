@@ -33,7 +33,7 @@ scope = "project"
 It then runs once when a checked file matches `files`. The checked files are:
 
 - At a commit, the staged files.
-- In a CI gate run on a range, the changed files.
+- In a CI gate run on a range, the changed files, unless the range changes the Lock, a generated file or a start file. See [What the gate checks](ci-gate.md#what-the-gate-checks).
 - In `gateseal run`, and in a CI run that checks all files, every tracked file.
 
 See [project hooks](policy-contract.md#repository-hooks).
