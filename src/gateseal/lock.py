@@ -59,8 +59,7 @@ CI_FILES = tuple(
     sorted(
         path
         for provider in PROVIDERS.values()
-        for path in (provider.path, provider.follower and provider.follower.path)
-        if path
+        for path in (provider.path, provider.follower.path)
     )
 )
 """Every file a CI provider can own, whichever one the Manifest selects."""
@@ -134,7 +133,7 @@ def compile_outputs(
         provider = PROVIDERS[selection.ci.provider]
         job = _gate_job(selection.ci, pin, source)
         outputs[provider.path] = provider.write(job)
-        if provider.follower is not None and selection.ci.follow_policy:
+        if selection.ci.follow_policy:
             outputs[provider.follower.path] = provider.follower.write(job)
     return dict(sorted(outputs.items()))
 

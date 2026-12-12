@@ -39,7 +39,7 @@ gateseal upgrade --policy-tag team-2027.01
 
 ## Follow policy releases automatically
 
-On GitHub Actions, a workflow can open a pull request for each new policy release. You review and merge it. Add this key to `[ci]` in `gateseal.toml`:
+A scheduled job can open a pull request for each new policy release. You review and merge it. Add this key to `[ci]` in `gateseal.toml`:
 
 ```toml
 [ci]
@@ -48,18 +48,19 @@ default_branch = "main"
 follow_policy = true
 ```
 
-Run `gateseal configure`. Commit the changed files, including `.github/workflows/gateseal-upgrade.yml`.
+Run `gateseal configure` and commit the changed files, with the new workflow or pipeline file. Then give the job write access:
 
-The workflow needs a token of its own. GitHub starts no workflow for a pull request that the job's default token opens, so the gate would not check it. Add an Actions secret named `GATESEAL_UPGRADE_TOKEN`. Use a fine-grained personal access token with read and write access to the repository's contents and pull requests.
+- **GitHub Actions.** GitHub starts no workflow for a pull request that the job's default token opens, so the gate would not check it. Add an Actions secret named `GATESEAL_UPGRADE_TOKEN`. Use a fine-grained personal access token with read and write access to the repository's contents and pull requests.
+- **Azure Pipelines.** Create a pipeline for `azure-pipelines-gateseal-upgrade.yml` and give the build identity write access. See [Follow policy releases](azure-pipelines.md#follow-policy-releases).
 
-The workflow runs each day, and you can start it by hand:
+The job runs each day, and you can start it by hand:
 
 - **A newer release exists.** The job runs `gateseal upgrade --newest-policy`, commits the changed files on the branch `gateseal/upgrade/main`, named after the branch the job runs on, and opens a pull request named for the release, such as `Upgrade policy to team-2027.01`. The gate runs on it.
 - **A pull request is already open.** The job replaces its commit and updates its title. gateseal owns the branch, so do not add commits to it.
 - **The repository is on the newest release.** The job changes nothing.
 - **The upgrade fails.** The job fails, and its log shows the message and the next step. For example, a release that needs a newer gateseal names that gateseal.
 
-To skip a release, leave its pull request open. A [private policy](github-ci.md#private-policy-access) uses the same `GATESEAL_POLICY_TOKEN` as the gate.
+To skip a release, leave its pull request open. A private policy uses the same token as the gate, on [GitHub](github-ci.md#private-policy-access) and on [Azure](azure-pipelines.md#private-policy-access).
 
 ## Recover from an interrupted upgrade
 
@@ -75,5 +76,5 @@ To roll back a committed upgrade, revert its commit. To select another policy so
 | `bundled_policy_moves` | Review the bundled policy change. Add `--policy bundled` to accept it. |
 | `ownership_conflict`, `manifest_edit_unsupported`, `lock_mismatch` | Review the named files and the proposed edits. |
 | `upstream_tag_missing`, `upstream_unavailable` | Check the release tag and Git access. |
-| `missing_token`, `pull_request_failed` | Check the `GATESEAL_UPGRADE_TOKEN` secret and its access. See [Follow policy releases automatically](#follow-policy-releases-automatically). |
+| `missing_token`, `pull_request_failed` | Check the job's token and its access. See [Follow policy releases automatically](#follow-policy-releases-automatically). |
 | `unsupported_schema` | Follow the reported step. For a team policy in an older layout, add `--policy-tag` with a tag in the new layout. |

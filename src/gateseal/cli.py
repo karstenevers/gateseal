@@ -315,11 +315,10 @@ def _upgrade(
     """Upgrade the tracked files, and with --pull-request offer them as one."""
     follower = provider.follower if provider and arguments.pull_request else None
     if arguments.pull_request and (follower is None or not arguments.newest_policy):
-        able = (name for name, known in PROVIDERS.items() if known.follower)
         raise GatesealError(
             "invalid_invocation",
             "--pull-request offers the newest policy release from a CI job, so it "
-            f"needs --newest-policy and a job of {' or '.join(able)}.",
+            f"needs --newest-policy and a job of {' or '.join(PROVIDERS)}.",
         )
     # A job that cannot open the pull request fails before a release needs one.
     offer = None if follower is None else (follower, follower.access(os.environ))

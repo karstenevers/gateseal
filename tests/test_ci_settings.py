@@ -125,11 +125,10 @@ def test_a_pipeline_of_its_own_requires_default_branch(provider, keys):
 @pytest.mark.parametrize(
     "provider,given,own",
     [
-        ("github", "extra = 1", {"runs_on", "follow_policy"}),
-        ("github", 'pool = "linux-agents"', {"runs_on", "follow_policy"}),
+        ("github", "extra = 1", {"runs_on"}),
+        ("github", 'pool = "linux-agents"', {"runs_on"}),
         ("azure", "extra = 1", {"pool"}),
         ("azure", 'runs_on = ["x"]', {"pool"}),
-        ("azure", "follow_policy = true", {"pool"}),
     ],
 )
 def test_an_unknown_key_is_refused_with_the_keys_the_provider_takes(
@@ -142,7 +141,7 @@ def test_an_unknown_key_is_refused_with_the_keys_the_provider_takes(
         ", ".join(
             sorted(
                 {"branches", "default_branch", "provider", "schedule"}
-                | {"standalone", "timeout_minutes"}
+                | {"follow_policy", "standalone", "timeout_minutes"}
                 | own
             )
         )

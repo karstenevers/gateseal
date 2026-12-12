@@ -16,8 +16,11 @@ configuration includes the agent's, so settings an administrator made there
 still apply.
 """
 
+import http.client
 import json
 import textwrap
+import urllib.error
+import urllib.request
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -128,6 +131,31 @@ class Follower:
     write: Callable[[GateJob], bytes]
     access: Callable[[Mapping[str, str]], Access]
     propose: Callable[[PullRequest, Mapping[str, str]], str]
+
+
+TIMEOUT = 60  # pytestmut: skip[num.shift] -- any timeout near a minute serves
+"""Seconds one request to a provider's API may take."""
+
+
+def send(request: urllib.request.Request, host: str, next_step: str) -> object:
+    """Return the JSON answer to one request about the job's pull requests.
+
+    A refusal or a failed connection stops the job with pull_request_failed,
+    the host's answer and next_step.
+    """
+    try:
+        with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
+            return json.loads(response.read())
+    except urllib.error.HTTPError as exc:
+        detail = f"{exc.code} {exc.read().decode('utf-8', 'replace')}"
+    except (OSError, http.client.HTTPException, ValueError) as exc:
+        detail = str(exc)
+    raise GatesealError(
+        "pull_request_failed",
+        f"{host} did not accept the pull request: {detail}",
+        4,
+        next_step,
+    )
 
 
 def pick_downloads() -> str:
