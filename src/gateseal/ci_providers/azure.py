@@ -14,9 +14,11 @@ team's pipeline owns the triggers and an included file declares no resources.
 """
 
 import json
+import re
+import urllib.request
 from collections.abc import Mapping
 from pathlib import Path
-from urllib.parse import unquote
+from urllib.parse import unquote, urlencode
 
 from gateseal.ci import Merge, Push, Revisions
 from gateseal.ci_providers.model import (
@@ -24,8 +26,11 @@ from gateseal.ci_providers.model import (
     GENERATED,
     IMAGE,
     SCHEDULE,
+    Access,
     Event,
+    Follower,
     GateJob,
+    PullRequest,
     Reader,
     Triggers,
     flow,
@@ -33,9 +38,10 @@ from gateseal.ci_providers.model import (
     read_event,
     scoped_helper,
     script,
+    send,
 )
-from gateseal.diagnostics import COMMAND_START, Annotation
-from gateseal.validation import string
+from gateseal.diagnostics import COMMAND_START, Annotation, GatesealError
+from gateseal.validation import mapping, sequence, string
 
 PIPELINE = "azure-pipelines-gateseal.yml"
 
@@ -167,51 +173,66 @@ def resource_name(policy: str) -> str | None:
     return f"{parts[1]}/{parts[3]}"
 
 
-def pipeline(job: GateJob) -> bytes:
-    """Return the pipeline for the Lock's gateseal and policy repository.
+def _policy_access(job: GateJob) -> tuple[dict[str, str], list[str], list[str]]:
+    """Return the environment, resources and uses that let Git read the policy.
 
     Only a Git policy in Azure Repos over https gets a token, through a
     credential helper scoped to its repository. The job uses that repository
-    as a resource, which lets the job's own token read it. A file that the
-    team's pipeline includes keeps the job's use of the resource, and the
-    team's pipeline declares it.
+    as a resource, which lets the job's own token read it.
     """
-    env: dict[str, str] = {}
-    resources: list[str] = []
-    uses: list[str] = []
     policy = job.policy_repository
-    if policy is not None and policy.startswith(AZURE_REPOS):
-        env |= TOKENS | scoped_helper(policy, CREDENTIAL_HELPER)
-        name = resource_name(policy)
-        if name is not None:
-            resources = [
-                "resources:",
-                "  repositories:",
-                f"    - repository: {RESOURCE}",
-                "      type: git",
-                f"      name: {json.dumps(name)}",
-            ]
-            uses = ["    uses:", "      repositories:", f"        - {RESOURCE}"]
-    env |= job.pins()
-    lines = [
-        GENERATED,
-        *([] if job.triggers is None else [*_triggers(job.triggers), *resources]),
+    if policy is None or not policy.startswith(AZURE_REPOS):
+        return {}, [], []
+    env = TOKENS | scoped_helper(policy, CREDENTIAL_HELPER)
+    name = resource_name(policy)
+    if name is None:
+        return env, [], []
+    resources = [
+        "resources:",
+        "  repositories:",
+        f"    - repository: {RESOURCE}",
+        "      type: git",
+        f"      name: {json.dumps(name)}",
+    ]
+    uses = ["    uses:", "      repositories:", f"        - {RESOURCE}"]
+    return env, resources, uses
+
+
+def _prepared_job(job: GateJob, name: str, full_history: bool) -> list[str]:
+    """Return a job up to its own steps: the checkout and the preparation."""
+    env, _, uses = _policy_access(job)
+    return [
         "jobs:",
-        "  - job: gateseal",
+        f"  - job: {name}",
         *_pool(job.runner),
         f"    timeoutInMinutes: {job.timeout_minutes}",
         *uses,
         "    steps:",
         "      - checkout: self",
-        "        displayName: Check out the repository with its full history",
+        "        displayName: Check out the repository"
+        + (" with its full history" if full_history else ""),
         "        clean: true",
-        "        fetchDepth: 0",
+        f"        fetchDepth: {0 if full_history else 1}",
         "        persistCredentials: false",
         "      - bash: |",
         *script(PREPARE, "          "),
         "        displayName: Set up the locked gateseal and the policy",
         "        env:",
-        *(f"          {key}: {value}" for key, value in env.items()),
+        *(f"          {key}: {value}" for key, value in (env | job.pins()).items()),
+    ]
+
+
+def pipeline(job: GateJob) -> bytes:
+    """Return the pipeline for the Lock's gateseal and policy repository.
+
+    A file that the team's pipeline includes keeps the job's use of the policy
+    resource, and the team's pipeline declares it.
+    """
+    _, resources, _ = _policy_access(job)
+    lines = [
+        GENERATED,
+        *([] if job.triggers is None else [*_triggers(job.triggers), *resources]),
+        *_prepared_job(job, "gateseal", True),
         "      - script: gateseal fetch",
         f"        displayName: {FETCH}",
         "      - script: gateseal gate",
@@ -255,3 +276,158 @@ def _pool(runner: tuple[str, ...]) -> list[str]:
         "      demands:",
         *(f"        - {demand}" for demand in DEMANDS),
     ]
+
+
+UPGRADE_PIPELINE = "azure-pipelines-gateseal-upgrade.yml"
+
+UPGRADE_SCHEDULE = "23 5 * * *"
+"""The daily run's time, 05:23 UTC."""
+
+JOB_TOKEN = "GATESEAL_JOB_TOKEN"
+
+PERMISSIONS = (
+    "Allow Contribute, Create branch and Contribute to pull requests on this "
+    "repository for the build identity PROJECT Build Service (ORGANIZATION), and "
+    "limit the job authorization scope to the project."
+)
+
+AUTHOR = ("Azure Pipelines", "azure-pipelines@noreply.invalid")
+"""The name and email address of the upgrade's commits.
+
+They stay the same for every run, scheduled or manual, so a run that finds
+the same release makes the same commit.
+"""
+
+BRANCHES = "refs/heads/"
+
+DESCRIPTION = 4000
+"""The most characters that Azure Repos takes in a pull request's description."""
+
+
+def upgrade_pipeline(job: GateJob) -> bytes:
+    """Return the pipeline that offers each new policy release as a pull request.
+
+    The job's own token pushes the branch and opens the pull request, and the
+    branch policy of the default branch starts the gate on it. The pipeline
+    runs on its own, so it needs the default branch of the Manifest.
+    """
+    if job.triggers is None:
+        raise GatesealError(
+            "invalid_field",
+            "ci.follow_policy on Azure Pipelines adds a pipeline of its own, "
+            "which runs on ci.default_branch, but with standalone = false the "
+            "Manifest names no default branch.",
+            next_step="Remove standalone = false and set default_branch, or "
+            "remove follow_policy.",
+        )
+    env, resources, _ = _policy_access(job)
+    lines = [
+        GENERATED,
+        "# The job's own token pushes the branch gateseal/upgrade/<branch> and",
+        "# opens the pull request. The branch policy of the default branch starts",
+        "# the gate.",
+        "trigger: none",
+        "schedules:",
+        f'  - cron: "{UPGRADE_SCHEDULE}"',
+        "    displayName: Daily gateseal upgrade",
+        "    branches:",
+        f"      include: {flow([job.triggers.default_branch])}",
+        "    always: true",
+        *resources,
+        *_prepared_job(job, "upgrade", False),
+        "      - script: gateseal upgrade --newest-policy --pull-request",
+        "        displayName: Offer a newer policy release as a pull request",
+        "        env:",
+        *(
+            f"          {key}: {value}"
+            for key, value in (env | {JOB_TOKEN: TOKENS[JOB_TOKEN]}).items()
+        ),
+    ]
+    return ("\n".join(lines) + "\n").encode()
+
+
+def _repository_url(environment: Mapping[str, str]) -> str:
+    """Return the URL of the job's repository without the user name in it."""
+    return re.sub(r"//[^/@]*@", "//", environment["BUILD_REPOSITORY_URI"])
+
+
+def access(environment: Mapping[str, str]) -> Access:
+    """Return how the job pushes to its repository with its own token.
+
+    Git sends the token as a header to the repository's URL alone, as the
+    checkout step does, so no command line or remote URL holds it.
+    """
+    token = environment.get(JOB_TOKEN)
+    if not token:
+        raise GatesealError(
+            "missing_token",
+            f"The job has no {JOB_TOKEN}, which pushes the branch and opens the "
+            "pull request.",
+            4,
+            f"Add {JOB_TOKEN}: $(System.AccessToken) to the env of the step.",
+        )
+    branch = environment["BUILD_SOURCEBRANCH"]
+    if not branch.startswith(BRANCHES):
+        raise GatesealError(
+            "invalid_invocation",
+            f"The job runs on {branch}, and a pull request needs a branch to change.",
+            next_step="Run the pipeline on a branch.",
+        )
+    host = environment["BUILD_REPOSITORY_PROVIDER"]
+    if host != "TfsGit":
+        raise GatesealError(
+            "invalid_invocation",
+            f"The pipeline's repository is on {host}, and the job opens pull "
+            "requests in Azure Repos only.",
+            next_step="Remove follow_policy, or move the repository to Azure Repos.",
+        )
+    url = _repository_url(environment)
+    header = {f"http.{url}.extraheader": f"AUTHORIZATION: bearer {token}"}
+    return Access(url, header, AUTHOR, branch.removeprefix(BRANCHES), PERMISSIONS)
+
+
+def _request(
+    method: str, query: str, environment: Mapping[str, str], body: object = None
+) -> object:
+    """Return Azure Repos' JSON answer to one request about pull requests."""
+    url = (
+        f"{environment['SYSTEM_COLLECTIONURI']}{environment['SYSTEM_TEAMPROJECTID']}"
+        f"/_apis/git/repositories/{environment['BUILD_REPOSITORY_ID']}/pullrequests"
+    )
+    request = urllib.request.Request(
+        f"{url}{query}",
+        None if body is None else json.dumps(body).encode(),
+        {
+            "Authorization": f"Bearer {environment[JOB_TOKEN]}",
+            "Content-Type": "application/json",
+        },
+        method=method,
+    )
+    return send(request, "Azure Repos", PERMISSIONS)
+
+
+def propose(change: PullRequest, environment: Mapping[str, str]) -> str:
+    """Open change as a pull request, or update the open one of its branch."""
+    source = f"{BRANCHES}{change.branch}"
+    target = f"{BRANCHES}{change.base}"
+    text = {"title": change.title, "description": change.body[:DESCRIPTION]}
+    search = {
+        "searchCriteria.sourceRefName": source,
+        "searchCriteria.targetRefName": target,
+        "searchCriteria.sourceRepositoryId": environment["BUILD_REPOSITORY_ID"],
+        "api-version": "7.1",
+    }
+    listed = mapping(_request("GET", f"?{urlencode(search)}", environment), "list")
+    found = sequence(listed["value"], "pull requests")
+    if found:
+        number = mapping(found[0], "pull request")["pullRequestId"]
+        answer = _request("PATCH", f"/{number}?api-version=7.1", environment, text)
+    else:
+        target_refs = {"sourceRefName": source, "targetRefName": target}
+        answer = _request("POST", "?api-version=7.1", environment, text | target_refs)
+    opened = mapping(answer, "pull request")
+    web = string(mapping(opened["repository"], "repository")["webUrl"], "webUrl")
+    return f"{web}/pullrequest/{opened['pullRequestId']}"
+
+
+FOLLOWER = Follower(UPGRADE_PIPELINE, upgrade_pipeline, access, propose)

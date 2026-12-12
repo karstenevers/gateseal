@@ -19,7 +19,7 @@ gateseal configure --capability hygiene \
 
 At adoption, gateseal checks that the tag points to the selected commit. It records that commit in the Manifest (`gateseal.toml`) and the Lock (`gateseal.lock`). Review both with the generated files. See [an example Manifest](policy-contract.md#example) and [the policy it selects](policy-format.md#example). Commit them together. A moved tag does not change the recorded commit.
 
-To select another release from the same policy, use `gateseal upgrade --policy-tag <tag>`, or `gateseal upgrade --newest-policy` for the newest one. On GitHub Actions, a workflow can open a pull request for each new release. See [Upgrade and roll back](upgrade.md).
+To select another release from the same policy, use `gateseal upgrade --policy-tag <tag>`, or `gateseal upgrade --newest-policy` for the newest one. On GitHub Actions and Azure Pipelines, a scheduled job can open a pull request for each new release. See [Upgrade and roll back](upgrade.md).
 
 ## Private policy access
 

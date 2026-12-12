@@ -19,9 +19,9 @@ TIMEOUT_MINUTES = 30
 LONGEST_MINUTES = 360
 """The longest job on a GitHub-hosted runner."""
 TRIGGER_KEYS = ("default_branch", "branches", "schedule")
-KEYS = {"provider", "standalone", "timeout_minutes", *TRIGGER_KEYS}
 FOLLOW = "follow_policy"
-"""The key of a provider that can follow policy releases."""
+"""The key that adds the provider's job that follows policy releases."""
+KEYS = {"provider", "standalone", "timeout_minutes", FOLLOW, *TRIGGER_KEYS}
 
 
 @dataclass(frozen=True)
@@ -55,7 +55,7 @@ def parse_ci(value: object) -> CI:
             next_step="Use a gateseal compiler that implements this CI provider.",
         )
     runner = PROVIDERS[provider].runner_key
-    own = {runner, FOLLOW} if PROVIDERS[provider].follower else {runner}
+    own = {runner}
     unknown = sorted(set(table) - KEYS - own)
     if unknown:
         raise GatesealError(

@@ -244,10 +244,12 @@ def test_a_pull_request_needs_the_newest_policy_and_a_job_that_can_open_one(
     before = (consumer / "gateseal.lock").read_bytes()
     newest = ["upgrade", "--newest-policy", "--pull-request"]
     named = ["upgrade", "--policy-tag", "v2", "--pull-request"]
-    outside = ({"GITHUB_ACTIONS": "false"}, {"GITHUB_ACTIONS": "", "TF_BUILD": "True"})
-    for arguments, variables in ((named, {}), *((newest, other) for other in outside)):
+    outside = {"GITHUB_ACTIONS": "false"}
+    for arguments, variables in ((named, {}), (newest, outside)):
         refused = gateseal(consumer, *arguments, code=2, env=env | variables)
         assert refused["code"] == "invalid_invocation"
-        assert message(refused).endswith("needs --newest-policy and a job of github.")
+        assert message(refused).endswith(
+            "needs --newest-policy and a job of azure or github."
+        )
     assert (consumer / "gateseal.lock").read_bytes() == before
     assert github.requests == []

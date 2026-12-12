@@ -13,10 +13,8 @@ its own: the caller's workflow owns both.
 """
 
 import base64
-import http.client
 import json
 import secrets
-import urllib.error
 import urllib.request
 from collections.abc import Mapping
 from pathlib import Path
@@ -40,6 +38,7 @@ from gateseal.ci_providers.model import (
     read_event,
     scoped_helper,
     script,
+    send,
 )
 from gateseal.diagnostics import Annotation, GatesealError
 from gateseal.validation import mapping, sequence, string
@@ -263,9 +262,6 @@ TOKEN_ACCESS = (
     "and pull requests."
 )
 
-TIMEOUT = 60  # pytestmut: skip[num.shift] -- any timeout near a minute serves
-"""Seconds one request to GitHub may take."""
-
 AUTHOR = (
     "github-actions[bot]",
     "41898282+github-actions[bot]@users.noreply.github.com",
@@ -347,19 +343,7 @@ def _request(
         },
         method=method,
     )
-    try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
-            return json.loads(response.read())
-    except urllib.error.HTTPError as exc:
-        detail = f"{exc.code} {exc.read().decode('utf-8', 'replace')}"
-    except (OSError, http.client.HTTPException, ValueError) as exc:
-        detail = str(exc)
-    raise GatesealError(
-        "pull_request_failed",
-        f"GitHub did not accept the pull request: {detail}",
-        4,
-        TOKEN_ACCESS,
-    )
+    return send(request, "GitHub", TOKEN_ACCESS)
 
 
 def propose(change: PullRequest, environment: Mapping[str, str]) -> str:
