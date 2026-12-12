@@ -36,7 +36,7 @@ from node_policy import (
 from node_policy import POLICY as DOCS
 from node_policy import edit_record as edit_policy_record
 from stand_ins import program
-from test_health import NEED, check, gateseal, hygiene, machine  # noqa: F401
+from test_health import NEED, check, gateseal, hygiene, machine, owned  # noqa: F401
 from test_lock_configure import refused
 from test_team_tools import CAVEAT, POLICY, consumer, team, upstream  # noqa: F401
 
@@ -503,7 +503,7 @@ def test_run_and_gate_name_the_node_of_each_hook_on_node(
     def execute(command, root, env, allow_failure):
         return subprocess.CompletedProcess(command, 1, RUN.encode(), b"")
 
-    monkeypatch.setattr(checks.setup, "require_pre_commit", lambda: "/python")
+    monkeypatch.setattr(checks.setup, "installed_pre_commit_python", lambda: "/python")
     monkeypatch.setattr(checks.fetch, "fetch", lambda locked, python: ())
     monkeypatch.setattr(checks, "execute", execute)
     monkeypatch.setattr(checks, "execute_timed", timed(execute))
@@ -561,7 +561,7 @@ def test_a_history_finding_names_the_node_of_its_tool(
         output = found if scanned else b""
         return subprocess.CompletedProcess(command, int(scanned), output, b"")
 
-    monkeypatch.setattr(checks.setup, "require_pre_commit", lambda: "/python")
+    monkeypatch.setattr(checks.setup, "installed_pre_commit_python", lambda: "/python")
     monkeypatch.setattr(checks.fetch, "fetch", lambda locked, python: ())
     monkeypatch.setattr(checks, "execute_timed", timed(execute))
     gate = checks.gate(

@@ -14,7 +14,8 @@ pytestmark = pytest.mark.integration
 
 @pytest.fixture(params=["true", "false"])
 def teammate(request, installed, tmp_path):
-    """A teammate's clone of an adopted repository, with core.autocrlf set."""
+    """A teammate's clone of an adopted repository, with core.autocrlf set, where
+    gateseal fetch installed the launcher."""
     origin = published_origin(installed, tmp_path)
     root = tmp_path / CONSUMER
     setting = f"core.autocrlf={request.param}"
@@ -22,6 +23,7 @@ def teammate(request, installed, tmp_path):
     success(["git", "config", "user.name", "gateseal test"], root)
     success(["git", "config", "user.email", "gateseal@example.invalid"], root)
     assert (b"\r\n" in (root / CONFIG).read_bytes()) == (request.param == "true")
+    installed.cli(root, "fetch")
     return root
 
 

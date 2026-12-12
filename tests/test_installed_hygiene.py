@@ -179,12 +179,15 @@ def test_a_plain_commit_runs_the_hooks_and_every_check_passes(installed, prepare
     commit_hygiene(prepared)
 
 
-def test_a_fresh_clone_commits_without_a_gateseal_command(installed, tmp_path):
+def test_a_fresh_clone_runs_the_checks_after_gateseal_fetch(installed, tmp_path):
     origin = published_origin(installed, tmp_path)
     second = tmp_path / "second ü"
     success(["git", "clone", origin, second], tmp_path)
     success(["git", "config", "user.name", "Second"], second)
     success(["git", "config", "user.email", "second@example.invalid"], second)
+    hook = second / ".git/hooks/pre-commit"
+    assert not hook.exists()
+    assert str(hook) in installed.cli(second, "fetch")["changed"]
     commit_hygiene(second)
     assert installed.cli(second, "status")["code"] == "healthy"
 
@@ -197,8 +200,8 @@ def test_status_names_a_missing_launcher_and_warns_about_a_hooks_path(
     missing = installed.cli(adopted, "status", code=3)
     assert missing["code"] == "unhealthy"
     assert checks(missing)["launcher"] == "failed"
-    assert missing["next_steps"] == ["gateseal setup --refresh"]
-    assert installed.cli(adopted, "setup", "--refresh")["changed"] == [str(hook)]
+    assert missing["next_steps"] == ["gateseal fetch"]
+    assert installed.cli(adopted, "fetch")["changed"] == [str(hook)]
     assert installed.cli(adopted, "status")["code"] == "healthy"
     success(["git", "config", "core.hooksPath", "custom-hooks"], adopted)
     warned = installed.cli(adopted, "status")
@@ -228,7 +231,8 @@ def test_crlf_checkout_is_consistent_and_commits(installed, tmp_path):
     success(["git", "clone", "-c", "core.autocrlf=true", origin, clone], tmp_path)
     assert b"\r\n" in (clone / ".pre-commit-config.yaml").read_bytes()
     assert installed.cli(clone, "check")["code"] == "consistent"
-    assert installed.cli(clone, "configure")["changed"] == []
+    hook = clone / ".git" / "hooks" / "pre-commit"
+    assert installed.cli(clone, "configure")["changed"] == [str(hook)]
     assert success(["git", "status", "--porcelain"], clone).stdout == ""
     (clone / "contribution.txt").write_text("crlf contributor\n")
     success(["git", "add", "contribution.txt"], clone)

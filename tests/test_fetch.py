@@ -51,14 +51,16 @@ def installers(selected, tmp_path, monkeypatch):
     monkeypatch.setenv(
         "PATH", os.pathsep.join([str(mise.path.parent), os.environ["PATH"]])
     )
-    monkeypatch.setattr(setup, "require_pre_commit", lambda: str(pre_commit.path))
+    monkeypatch.setattr(
+        setup, "installed_pre_commit_python", lambda: str(pre_commit.path)
+    )
     waits = []
     monkeypatch.setattr(fetch, "sleep", waits.append)
     return SimpleNamespace(mise=mise, pre_commit=pre_commit, waits=waits)
 
 
 def fetched(locked):
-    return fetch.fetch(locked, setup.require_pre_commit())
+    return fetch.fetch(locked, setup.installed_pre_commit_python())
 
 
 def archive(selected):

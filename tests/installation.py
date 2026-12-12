@@ -86,8 +86,8 @@ def share_uv_pythons(home):
     """Let uv in home use the Pythons in UV_PYTHON_INSTALL_DIR.
 
     gateseal's uv ignores that variable and looks in home's own folder, so
-    without this link setup in each new home installs a Python of its own.
-    The Python that setup asks for is installed in the shared folder first, so
+    without this link gateseal in each new home installs a Python of its own.
+    The Python that gateseal asks for is installed in the shared folder first, so
     uv never installs it through the link and records the home's path in it.
     """
     shared = Path(os.environ["UV_PYTHON_INSTALL_DIR"]).resolve()

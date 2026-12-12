@@ -142,7 +142,6 @@ def module_reporting(installed, tmp_path_factory):
             *("--policy", URL, "--policy-path", "policy", "--policy-tag", "v1"),
             env=env,
         )
-        installed.cli(reporting.clone, "setup", "--refresh", env=env)
         reporting.git("add", "-A")
         reporting.push("app.py", "VALUE = 1\n")
     return reporting

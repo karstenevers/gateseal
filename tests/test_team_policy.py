@@ -199,7 +199,7 @@ def test_moved_tag_is_descriptive_after_adoption(installed, team, adopted, tmp_p
         status = installed.cli(fresh, "status", env=env, code=3)
         assert status["code"] == "unhealthy"
         assert lock_check(status)["status"] == "failed"
-        assert status["next_steps"] == ["gateseal check"]
+        assert status["next_steps"] == ["gateseal check", "gateseal fetch"]
         assert stored_policies(fresh) == []
         assert installed.cli(fresh, "check", env=env)["code"] == "consistent"
         assert len(stored_policies(fresh)) == 1
@@ -225,10 +225,11 @@ def test_status_reads_no_policy_and_check_fetches_it(
     status = installed.cli(fresh, "status", code=3)
     assert status["code"] == "unhealthy"
     assert "is not stored" in lock_check(status)["message"]
-    assert status["next_steps"] == ["gateseal check"]
+    assert status["next_steps"] == ["gateseal check", "gateseal fetch"]
     assert stored_policies(fresh) == []
     assert installed.cli(fresh, "check", env=env)["code"] == "consistent"
     assert len(stored_policies(fresh)) == 1
+    installed.cli(fresh, "fetch", env=env)
     assert installed.cli(fresh, "status")["code"] == "healthy"
     assert tracked(fresh) == before
 
@@ -249,7 +250,7 @@ def test_another_releases_lock_is_named_before_any_fetch(installed, adopted, tmp
     unhealthy = installed.cli(fresh, "status", env=env, code=3)
     assert lock_check(unhealthy)["status"] == "failed"
     assert lock_check(unhealthy)["message"].startswith(needed)
-    assert unhealthy["next_steps"] == [step]
+    assert unhealthy["next_steps"] == [step, "gateseal fetch"]
     for command in ("check", "run", "gate"):
         refused = installed.cli(fresh, command, env=env, code=2)
         assert refused["code"] == "selected_compiler_required"

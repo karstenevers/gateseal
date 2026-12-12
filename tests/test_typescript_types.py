@@ -7,8 +7,8 @@ that pre-commit wrote. One more consumer adopts a team policy that runs a
 Team-defined Tool of the same kind at each commit.
 
 The first push on a test worker installs Node, tsc and the project's packages
-from the network. Later pushes on that worker find them in the home that
-gateseal setup ran in, where mise keeps Node, npm its cache and pnpm its
+from the network. Later pushes on that worker find them in the home where
+gateseal installed pre-commit, where mise keeps Node, npm its cache and pnpm its
 store.
 """
 
@@ -155,7 +155,6 @@ def module_project(request, installed, tmp_path_factory):
         project.git("config", "user.email", "gateseal@example.invalid")
         write_project(project.clone, manager)
         installed.cli(project.clone, "configure", *ADOPT, env=project.env)
-        installed.cli(project.clone, "setup", "--refresh", env=project.env)
         project.commit()
         project.git("tag", "adopted")
         project.git("push", "--quiet", "--no-verify", "origin", "main")

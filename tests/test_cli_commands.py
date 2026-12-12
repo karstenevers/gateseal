@@ -1,7 +1,8 @@
 """Dispatch each repository command through gateseal.cli.main in-process.
 
-No command installs anything: the worktrees are configured and gateseal setup
-never runs, so a command that needs pre-commit stops with needs_setup.
+No command installs anything: conftest keeps setup.set_up from installing
+pre-commit and launchers, and a stand-in for
+setup.installed_pre_commit_python stops a command that reaches pre-commit.
 """
 
 import contextlib
@@ -13,7 +14,9 @@ import sys
 
 import pytest
 from conftest import PIN, TRACKED, git_path, named_flags, with_git_config
+from gateseal import setup
 from gateseal.cli import main
+from gateseal.diagnostics import GatesealError
 from installation import clone, success
 from team_policy import URL, publish
 
@@ -47,7 +50,7 @@ def tracked(root):
 
 @pytest.fixture(scope="module")
 def adopted(tmp_path_factory):
-    """A consumer that committed a bundled configuration, on a machine without setup."""
+    """A consumer that committed a bundled configuration, without pre-commit."""
     root = tmp_path_factory.mktemp("cli consumer")
     consumer = clone(root / "origin", root / "consumer")
     configure(consumer)
@@ -134,7 +137,7 @@ def checks(result):
     }
 
 
-def test_status_fails_the_checks_before_setup(adopted):
+def test_status_fails_the_checks_without_pre_commit(adopted):
     code, result = gateseal(adopted, "status")
     assert (code, result["command"], result["code"]) == (3, "status", "unhealthy")
     assert message(result) == "2 of 5 checks failed."
@@ -145,16 +148,10 @@ def test_status_fails_the_checks_before_setup(adopted):
         "push-launcher": "skipped",
         "mise": "skipped",
     }
-    assert result["next_steps"] == ["gateseal setup", "gateseal setup --refresh"]
+    assert result["next_steps"] == ["gateseal fetch"]
 
 
-def test_run_before_setup_names_setup(adopted):
-    code, result = gateseal(adopted, "run")
-    assert (code, result["command"], result["code"]) == (3, "run", "needs_setup")
-    assert result["next_steps"] == ["gateseal setup"]
-
-
-def test_check_agrees_before_setup(adopted):
+def test_check_agrees_without_pre_commit(adopted):
     code, result = gateseal(adopted, "check")
     assert (code, result["command"], result["code"]) == (0, "check", "consistent")
 
@@ -282,9 +279,15 @@ def test_status_warns_about_a_hooks_path_without_fetching_the_policy(unfetched):
     assert result["next_steps"][-1] == "Remove the core.hooksPath setting."
 
 
-def test_run_fetches_the_locked_policy_before_it_starts_pre_commit(unfetched):
+def test_run_fetches_the_locked_policy_before_it_starts_pre_commit(
+    unfetched, monkeypatch
+):
+    def pre_commit():
+        raise GatesealError("tool_failed", "pre-commit started.", 4)
+
+    monkeypatch.setattr(setup, "installed_pre_commit_python", pre_commit)
     code, result = gateseal(unfetched, "run")
-    assert (code, result["code"]) == (3, "needs_setup")
+    assert (code, message(result)) == (4, "pre-commit started.")
     assert len(stored(unfetched)) == 1
 
 

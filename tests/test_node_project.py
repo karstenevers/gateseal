@@ -354,7 +354,7 @@ def pre_commit_reports(monkeypatch, output, returncode):
         lines = tuple((line.encode(), 2.0) for line in output.splitlines())
         return Timed(execute(command, root, env, True), 2.0 * len(lines), lines)
 
-    monkeypatch.setattr(checks.setup, "require_pre_commit", lambda: "/python")
+    monkeypatch.setattr(checks.setup, "installed_pre_commit_python", lambda: "/python")
     monkeypatch.setattr(checks.fetch, "fetch", lambda locked, python: ())
     monkeypatch.setattr(checks, "execute", execute)
     monkeypatch.setattr(checks, "execute_timed", execute_timed)

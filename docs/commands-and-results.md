@@ -2,33 +2,34 @@
 
 Run `gateseal <command> --help` for the flags of a command. Repository commands accept `--repo <path>` to select a worktree. Many commands also accept `--json` and `--verbose`.
 
-For example, in a configured repository before `gateseal setup`, run:
+For example, in a new clone of a configured repository, run:
 
 ```sh
-gateseal run --json
+gateseal fetch --json
 ```
 
-The command exits 3 with code `needs_setup`. Its `next_steps` contains `gateseal setup`.
+The command exits 0 with code `fetched` and status `changed`. Its `changed` lists the commit hook that it installed in the clone.
 
 ## Commands
 
 | Command | Purpose |
 | --- | --- |
-| `setup` | Install pre-commit and the launcher. `--refresh` adds the commit launcher to an existing clone, and the push launcher if a selected hook runs at a push. See [Git LFS](work-in-a-configured-repository.md#git-lfs). |
 | `configure` | Generate the Lock (`gateseal.lock`) and other files from the Manifest (`gateseal.toml`). |
 | `check` | Validate the selected policy and generated files. |
 | `status` | Report readiness without network access, and warn about settings that skip the hooks. This is the default command. |
-| `run` | Run commit checks on all tracked files using setup's pre-commit. |
-| `fetch` | Download each selected release binary and build the hook environments. In a CI job, install pre-commit first. |
+| `run` | Run commit checks on all tracked files using gateseal's pre-commit. |
+| `fetch` | Download each selected release binary and build the hook environments. |
 | `gate` | Run CI-stage checks and selected history scans. In a CI job without revision flags, check the commits of the job's event. |
 | `upgrade` | Select another policy, reviewed tool version, or gateseal release. |
 | `policy init`, `lock`, `check`, `add`, `pin` | Create and maintain a policy directory. |
+
+`run`, `fetch`, and `gate` install pre-commit when it is missing. Outside a CI job, `configure`, `upgrade`, `run`, `fetch`, and `gate` also install the commit hook and any push hook that the clone's configuration asks for, and list them in `changed`. See [How gateseal installs pre-commit](install.md#how-gateseal-installs-pre-commit).
 
 Repository commands reject an alternate `GIT_INDEX_FILE` with `alternate_index`.
 
 ## Status
 
-`status` reports checks named `lock`, `pre-commit`, `launcher`, `push-launcher`, and `mise`. A check is `passed`, `failed`, or `skipped`. `status` exits 3 when a check fails, and 0 when none fails. `mise` is `skipped` unless a selected tool is a release binary or runs on the policy's Node. `push-launcher` is `skipped` unless a selected hook runs at a push. Its message then names a push launcher of setup that runs no check. `status` warns when `core.hooksPath` is set or mise's install at first use is off, and names the fix. It uses no network. So in a clone that has not stored its policy, the `lock` check fails and names `gateseal check`, which fetches it.
+`status` reports checks named `lock`, `pre-commit`, `launcher`, `push-launcher`, and `mise`. A check is `passed`, `failed`, or `skipped`. `status` exits 3 when a check fails, and 0 when none fails. `mise` is `skipped` unless a selected tool is a release binary or runs on the policy's Node. `push-launcher` is `skipped` unless a selected hook runs at a push. `status` warns when `core.hooksPath` is set or mise's install at first use is off, and names the fix. It uses no network. So in a clone that has not stored its policy, the `lock` check fails and names `gateseal check`, which fetches it.
 
 `status` and `check` describe each selected tool in a `tool` diagnostic. It names the version, capability, origin and kind, and the Node of a tool from npm, such as `Tool eslint 10.15.0 for typescript: built-in, npm-package on Node 24.22.3.`
 
@@ -38,7 +39,7 @@ The result has `schema`, `command`, `status`, `code`, `changed`, `diagnostics`, 
 
 A `check` diagnostic names the check and its status. A `hook` diagnostic names the hook, tool, origin, stage, status, and whether it modified files. Its status is `passed`, `failed`, `skipped`, or `stopped`. A hook is `stopped` when its tool lists the exit codes of its findings and the hook fails with another exit code. An example is an audit that cannot reach its service. A `stopped` hook also gives its `exit_code`. For a tool from npm, the diagnostic and its findings also give the `node` version that the hook runs on. A `finding` can name a file, line, column, rule, and message. A history finding can also name a commit. A `history` diagnostic names the scan status and range. By default, a result lists at most 200 entries, including a gate's `duration` entry. A `truncated` diagnostic reports omitted entries; `--verbose` includes them. In GitHub Actions and Azure Pipelines, every result shows all its output and entries, as with `--verbose`.
 
-A `download` diagnostic of `fetch` names what one download installed, and gives its `attempts`. `fetch` and `gate` try a download three times. A download that still fails ends the command with `download_failed`. The result then has the output of mise or pre-commit as a second diagnostic. In a CI job, `fetch` first installs pre-commit with uv, as `gateseal setup` does. A failure there reports `tool_failed` with uv's output.
+A `download` diagnostic of `fetch` names what one download installed, and gives its `attempts`. `fetch` and `gate` try a download three times. A download that still fails ends the command with `download_failed`. The result then has the output of mise or pre-commit as a second diagnostic. A command that installs pre-commit reports a failure of uv as `tool_failed`, with the output of uv.
 
 A `duration` diagnostic gives the `gate`'s time in `seconds`, to one decimal, before its other entries. Its message also names the slowest check when a check ran. It also gives `budget_seconds` when the policy sets a [time budget](ci-gate.md#time-budget). A gate over the budget also gives an `over_time_budget` warning. A `nothing_to_check` result has no time.
 

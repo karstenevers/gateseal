@@ -106,9 +106,8 @@ def test_a_repository_path_never_names_the_failed_command(
     capsys, tmp_path, monkeypatch, command
 ):
     monkeypatch.chdir(tmp_path)
-    refresh = ["--refresh"] if command == "setup" else []
     for value in ("policy", *COMMANDS):
-        code, result = gateseal(capsys, "--json", "--repo", value, command, *refresh)
+        code, result = gateseal(capsys, "--json", "--repo", value, command)
         assert (code, result["command"], result["code"]) == (
             2,
             command,

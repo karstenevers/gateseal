@@ -21,12 +21,11 @@ gateseal sets up the checks each repository needs as easily as adding a dependen
 
 ## Quick start
 
-With uv, Git 2.54+ and pre-commit 4.7+ installed, run this from the root of a Git repository:
+With uv and Git 2.54+ installed, run this from the root of a Git repository:
 
 ```sh
 uv tool install gateseal                             # install gateseal
-gateseal configure --capability hygiene --ci github  # write the Manifest, the Lock and a CI workflow
-pre-commit install                                   # check each commit
+gateseal configure --capability hygiene --ci github  # write the files, check each commit
 ```
 
 Review the generated files and commit them together. To add checks later, list more capabilities in `gateseal.toml`, the Manifest, and run `gateseal configure` again:
@@ -113,8 +112,8 @@ A repository can also run its own script as a check. See [Adjust a setup](docs/a
 | Install gateseal | `uv tool install gateseal` | [Install gateseal](docs/install.md) |
 | See a check work first | A scratch repository | [Try gateseal](docs/demo.md) |
 | Change the checks | `capabilities` in `gateseal.toml`, then `gateseal configure` | [Configure a repository](docs/configure-a-repository.md) |
-| Commit in a repository that uses gateseal | `pre-commit install`, no gateseal needed | [Work in a configured repository](docs/work-in-a-configured-repository.md) |
-| Run slow checks at a push | A check at push, such as `python-tests`, then `pre-commit install` in each clone | [Checks at a push](docs/work-in-a-configured-repository.md#checks-at-a-push) |
+| Commit in a repository that uses gateseal | `gateseal fetch` in each clone | [Work in a configured repository](docs/work-in-a-configured-repository.md) |
+| Run slow checks at a push | A check at push, such as `python-tests`, then `gateseal fetch` in each clone | [Checks at a push](docs/work-in-a-configured-repository.md#checks-at-a-push) |
 | Block a merge that fails a check | `--ci github` or `--ci azure`, then make the check required | [GitHub Actions](docs/github-ci.md), [Azure Pipelines](docs/azure-pipelines.md) |
 | Move to a new tool or policy release | `gateseal upgrade` with a policy tag or a tool version | [Upgrade and roll back](docs/upgrade.md) |
 | Use one standard in many repositories | `--policy <URL> --policy-tag <tag>` | [Adopt a team policy](docs/adopt-a-team-policy.md) |

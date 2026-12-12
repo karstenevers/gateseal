@@ -88,7 +88,6 @@ def adopted(installed, root, env):
         "v1",
         env=env,
     )
-    installed.cli(root, "setup", "--refresh", env=env)
     success(["git", "add", *TRACKED], root)
     success(["git", "commit", "-m", "Adopt the team policy v1"], root)
     return root
