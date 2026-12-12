@@ -15,6 +15,7 @@ from gateseal import (
     fetch,
     health,
     lock,
+    pull_requests,
     setup,
     upgrade,
 )
@@ -100,9 +101,9 @@ def _parser() -> Parser:
         "check": "gateseal check --json",
         "upgrade": (
             "gateseal upgrade --policy-tag v2026.12; gateseal upgrade "
-            "betterleaks=1.8.0 --reason 'Upstream issue 123' --review-by "
-            "2026-12-31; gateseal upgrade betterleaks; gateseal upgrade, run "
-            "by a newer gateseal"
+            "--newest-policy; gateseal upgrade betterleaks=1.8.0 --reason "
+            "'Upstream issue 123' --review-by 2026-12-31; gateseal upgrade "
+            "betterleaks; gateseal upgrade, run by a newer gateseal"
         ),
         "run": "gateseal run; gateseal --repo '/work/team repo' run --json",
         "fetch": "gateseal fetch; gateseal fetch --json",
@@ -160,6 +161,17 @@ def _parser() -> Parser:
             child.add_argument("--policy-commit", help="Commit the tag must name")
             child.add_argument("--policy-path", help="Policy directory")
             child.add_argument("--policy-tag", help="Release tag to adopt")
+            child.add_argument(
+                "--newest-policy",
+                action="store_true",
+                help="Adopt the newest release tag of the selected Git policy",
+            )
+            child.add_argument(
+                "--pull-request",
+                action="store_true",
+                help="With --newest-policy in a CI job, offer the changed files "
+                "as a pull request",
+            )
             child.add_argument("--reason", help="Why a Version Exception is needed")
             child.add_argument(
                 "--review-by",
@@ -224,7 +236,7 @@ def _operation(arguments: argparse.Namespace, provider: Provider | None) -> Resu
     if command == "configure":
         return _configure(worktree, arguments)
     if command == "upgrade":
-        return _upgrade(worktree, arguments)
+        return _upgrade(worktree, arguments, provider)
     if command == "status":
         return health.status(worktree)
     return _locked(command, worktree, arguments, provider)
@@ -297,22 +309,39 @@ def _policy(arguments: argparse.Namespace) -> Result:
     return POLICY[action](directory)
 
 
-def _upgrade(worktree: Worktree, arguments: argparse.Namespace) -> Result:
+def _upgrade(
+    worktree: Worktree, arguments: argparse.Namespace, provider: Provider | None
+) -> Result:
+    """Upgrade the tracked files, and with --pull-request offer them as one."""
+    follower = provider.follower if provider and arguments.pull_request else None
+    if arguments.pull_request and (follower is None or not arguments.newest_policy):
+        able = (name for name, known in PROVIDERS.items() if known.follower)
+        raise GatesealError(
+            "invalid_invocation",
+            "--pull-request offers the newest policy release from a CI job, so it "
+            f"needs --newest-policy and a job of {' or '.join(able)}.",
+        )
+    # A job that cannot open the pull request fails before a release needs one.
+    offer = None if follower is None else (follower, follower.access(os.environ))
     policy = lock.PolicyRequest(
         arguments.policy,
         arguments.policy_commit,
         arguments.policy_path,
         arguments.policy_tag,
     )
-    return upgrade.run(
+    result = upgrade.run(
         worktree,
         upgrade.Request(
             None if policy == lock.PolicyRequest() else policy,
             upgrade.components(cast(list[str], arguments.components)),
             arguments.reason,
             arguments.review_by,
+            arguments.newest_policy,
         ),
     )
+    if offer is None:
+        return result
+    return pull_requests.deliver(worktree, *offer, result, os.environ)
 
 
 def _revisions(

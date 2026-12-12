@@ -55,7 +55,14 @@ from gateseal.validation import (
     string,
 )
 
-CI_FILES = tuple(sorted(provider.path for provider in PROVIDERS.values()))
+CI_FILES = tuple(
+    sorted(
+        path
+        for provider in PROVIDERS.values()
+        for path in (provider.path, provider.follower and provider.follower.path)
+        if path
+    )
+)
 """Every file a CI provider can own, whichever one the Manifest selects."""
 
 
@@ -101,7 +108,8 @@ def compile_outputs(
     no other clone gets a push hook file, which Git LFS also wants. A hook
     that writes a report adds the report folder's ignore file. A
     Manifest's [ci] adds the provider's file, which names the gateseal commit
-    CI installs and the policy repository its credential helper serves.
+    CI installs and the policy repository its credential helper serves, and
+    with follow_policy the file of the job that follows policy releases.
     """
     repositories = [
         pin.hook_repository(
@@ -124,7 +132,10 @@ def compile_outputs(
     outputs |= reports.ignore_file(selection.hooks)
     if selection.ci is not None:
         provider = PROVIDERS[selection.ci.provider]
-        outputs[provider.path] = provider.write(_gate_job(selection.ci, pin, source))
+        job = _gate_job(selection.ci, pin, source)
+        outputs[provider.path] = provider.write(job)
+        if provider.follower is not None and selection.ci.follow_policy:
+            outputs[provider.follower.path] = provider.follower.write(job)
     return dict(sorted(outputs.items()))
 
 

@@ -104,6 +104,7 @@ A repository can also run its own script as a check. See [Adjust a setup](docs/a
 | Platforms | macOS on arm64, Linux on x86-64 or arm64, Windows on x86-64 for commits and pushes | The CI gate on Windows |
 | Package managers | uv; npm and pnpm | |
 | Tool updates | `gateseal upgrade` to a reviewed version | Pull requests for new tool releases |
+| Policy updates | A pull request for each new policy release, on GitHub Actions | The same on Azure Pipelines |
 
 ## What you can do with it
 
@@ -117,6 +118,7 @@ A repository can also run its own script as a check. See [Adjust a setup](docs/a
 | Block a merge that fails a check | `--ci github` or `--ci azure`, then make the check required | [GitHub Actions](docs/github-ci.md), [Azure Pipelines](docs/azure-pipelines.md) |
 | Move to a new tool or policy release | `gateseal upgrade` with a policy tag or a tool version | [Upgrade and roll back](docs/upgrade.md) |
 | Use one standard in many repositories | `--policy <URL> --policy-tag <tag>` | [Adopt a team policy](docs/adopt-a-team-policy.md) |
+| Get a pull request for each new policy release | `follow_policy = true` in `[ci]`, on GitHub Actions | [Follow policy releases automatically](docs/upgrade.md#follow-policy-releases-automatically) |
 | Publish a team standard | `gateseal policy init <dir>`, commit, then tag a release | [Author a team policy](docs/author-a-policy.md) |
 | Let a coding agent read the results | `--json` on any command | [Commands and results](docs/commands-and-results.md) |
 | Fix a check that stops or does not run | Look up the symptom | [Troubleshoot](docs/troubleshooting.md) |

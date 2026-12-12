@@ -9,7 +9,7 @@ from dataclasses import dataclass
 
 from gateseal.ci import Revisions
 from gateseal.ci_providers import azure, github
-from gateseal.ci_providers.model import GateJob
+from gateseal.ci_providers.model import Follower, GateJob
 from gateseal.diagnostics import Annotation
 
 
@@ -27,7 +27,8 @@ class Provider:
     machine of the team's own, and runner parses its value into GateJob.runner.
     temporary is the environment variable that names a folder that lasts one
     job, and revisions reads the commits of the job's event from the
-    environment.
+    environment. follower is the job that follows policy releases, on a
+    provider that has one.
     """
 
     path: str
@@ -40,6 +41,7 @@ class Provider:
     runner: Callable[[object], tuple[str, ...]]
     temporary: str
     revisions: Callable[[Mapping[str, str]], Revisions]
+    follower: Follower | None = None
 
 
 PROVIDERS = {
@@ -66,5 +68,6 @@ PROVIDERS = {
         github.runner,
         github.TEMPORARY,
         github.revisions,
+        github.FOLLOWER,
     ),
 }
