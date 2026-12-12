@@ -308,7 +308,7 @@ def _locked(
         return checks.run(locked)
     if command == "fetch":
         return fetch.run(locked)
-    scope = ci.plan(worktree, revisions)
+    scope = ci.plan(worktree, revisions, checks.shared_inputs(locked))
     return checks.gate(worktree, locked, scope, provider is not None)
 
 

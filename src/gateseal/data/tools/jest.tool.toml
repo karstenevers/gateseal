@@ -9,6 +9,7 @@
 kind = "node-project"
 stages = ["push", "ci"]
 scope = "project"
+start_files = ["package.json", "package-lock.json", "pnpm-lock.yaml"]
 
 [source]
 package = "jest"

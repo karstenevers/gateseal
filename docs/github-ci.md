@@ -29,7 +29,7 @@ The workflow runs for pushes to `default_branch`, pull requests to any branch, m
 
 A new push to a pull request cancels the run for the older commit. Runs of the other events always finish.
 
-A pull request run and a push run check only the changed files. Only a manual run checks every file, for example after an upgrade that brings new rules. To check every file each week, add `schedule = true`.
+A pull request run and a push run check the changed files, or every file when the change touches the Lock, a generated file or a start file, such as after an upgrade. See [What the gate checks](ci-gate.md#what-the-gate-checks). To check every file each week, add `schedule = true`.
 
 ## Adjust the workflow
 

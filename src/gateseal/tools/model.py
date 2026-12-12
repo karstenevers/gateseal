@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING, ClassVar, Literal, Protocol, TypeVar
 from gateseal import __version__
 from gateseal.compiler_release import GatesealPin
 from gateseal.diagnostics import GatesealError
+from gateseal.managed_files import relative_name
 from gateseal.tools.choices import Choice, parse_choices
 from gateseal.tools.configurations import (
     FORMATS,
@@ -466,6 +467,7 @@ class ToolDefinition:
     history: tuple[str, ...] | None
     choices: Mapping[str, Choice]
     network: bool
+    start_files: tuple[str, ...]
 
     @property
     def owned(self) -> tuple[str, ...]:
@@ -707,6 +709,20 @@ def _history(
     return history
 
 
+def _start_files(value: object, field: str) -> tuple[str, ...]:
+    paths = tuple(string(path, field) for path in sequence(value, field))
+    for path in paths:
+        try:
+            relative_name(path)
+        except GatesealError:
+            raise GatesealError(
+                "invalid_field",
+                f"{field} holds {path!r}; name each file by its path from the "
+                "repository root, such as package.json.",
+            ) from None
+    return paths
+
+
 def _configuration(name: str, value: object, field: str) -> Configuration:
     """Read [configuration]: exactly format, whose output names the owned path."""
     table = fields(value, {"format"}, field)
@@ -756,7 +772,15 @@ def parse_definition(
         document,
         shared
         | (
-            {"configuration", "executable", "files", "history", "choices", "network"}
+            {
+                "configuration",
+                "executable",
+                "files",
+                "history",
+                "choices",
+                "network",
+                "start_files",
+            }
             & set(document)
         ),
         field,
@@ -775,6 +799,7 @@ def parse_definition(
     network = document.get("network", False)
     if not isinstance(network, bool):
         raise GatesealError("invalid_field", f"{field}.network must be true or false.")
+    start_files = _start_files(document.get("start_files", []), f"{field}.start_files")
     return ToolDefinition(
         name=name,
         origin=origin,
@@ -788,6 +813,7 @@ def parse_definition(
         history=history,
         choices=choices,
         network=network,
+        start_files=start_files,
     )
 
 

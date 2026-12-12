@@ -44,6 +44,13 @@ EOF_FAILED = (
 )
 HISTORY_FINDING = f"leak.txt:1:7: aws-access-token (AWS) in commit {COMMIT}\n"
 CURRENT_FINDING = "leak.txt:1:7: aws-access-token (AWS)\n"
+REFS = (
+    "PRE_COMMIT_FROM_REF",
+    "PRE_COMMIT_TO_REF",
+    "PRE_COMMIT_ORIGIN",
+    "PRE_COMMIT_SOURCE",
+)
+"""The variables of a range that pre-commit gives its hooks."""
 FIX = "finding"
 RECOMMIT = "gateseal run"
 READ = "output of each failed hook"
@@ -63,6 +70,8 @@ class Tool:
             state / name,
             INSTALLED + f"state = Path({str(state)!r})\n"
             '(state / "arguments").write_text("".join(f"{a}\\n" for a in args))\n'
+            f"refs = [os.environ.get(n, '') for n in {REFS!r}]\n"
+            '(state / "refs").write_text("".join(f"{r}\\n" for r in refs))\n'
             'sys.stdout.buffer.write((state / "output").read_bytes())\n'
             'warn("a warning")\n'
             'sys.exit(int((state / "status").read_text()))\n',
@@ -79,6 +88,9 @@ class Tool:
 
     def ran(self):
         return self.arguments.read_text().splitlines() if self.has_run() else None
+
+    def refs(self):
+        return (self.arguments.parent / "refs").read_text().splitlines()
 
     def has_run(self):
         return self.arguments.exists()
@@ -145,6 +157,20 @@ def steps_name(result, tokens):
     """Check that result's next steps name tokens, one step for each, in order."""
     pairs = zip(result.next_steps, tokens, strict=True)
     assert all(token in step for step, token in pairs)
+
+
+def test_a_widened_gate_checks_every_file_and_gives_the_hooks_its_range(
+    attempt, planned, monkeypatch
+):
+    for name in REFS:
+        monkeypatch.delenv(name, raising=False)
+    base, head = planned.base, planned.head
+    widened = dataclasses.replace(planned.scope, files=None, refs=(base, head))
+    assert gate(planned, widened).code == "checks_passed"
+    assert attempt.pre_commit.ran()[-3:] == ["--all-files", "--color", "never"]
+    assert attempt.pre_commit.refs() == [base, head, base, head]
+    gate(planned)
+    assert attempt.pre_commit.refs() == ["", "", "", ""]
 
 
 def test_a_change_checks_its_files_and_scans_its_commits(attempt, planned):
