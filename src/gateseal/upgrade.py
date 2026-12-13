@@ -38,6 +38,7 @@ from gateseal.tools.model import NAME, Tool
 from gateseal.validation import (
     canonical,
     decode_json,
+    gateseal_version_key,
     mapping,
     sha,
     version,
@@ -471,7 +472,9 @@ def _state(before: str, after: str) -> str:
         return "unchanged"
     try:
         # pytestmut: off[num.shift] -- only the first word is read
-        old, new = (version_key(value.split(" ", 1)[0]) for value in (before, after))
+        old, new = (
+            gateseal_version_key(value.split(" ", 1)[0]) for value in (before, after)
+        )
         # pytestmut: on
     except GatesealError:
         return "change"

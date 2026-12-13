@@ -224,6 +224,8 @@ jobs:
           VERSION: ${{ needs.version.outputs.version }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          # A release candidate, such as 0.4.0rc1, never becomes the latest release.
+          PRERELEASE: ${{ contains(needs.version.outputs.version, 'rc') }}
         run: |
           (cd dist && sha256sum "gateseal-$VERSION-py3-none-any.whl" "gateseal-$VERSION.tar.gz") > SHA256SUMS
           cat SHA256SUMS
@@ -231,4 +233,5 @@ jobs:
           # gh uploads the files to a draft and publishes it afterwards, as an
           # immutable release needs, and deletes the draft if an upload fails.
           gh release create "v$VERSION" dist/* SHA256SUMS --target "$GITHUB_SHA" \
-            --title "gateseal $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+            --title "gateseal $VERSION" --notes-file "$RUNNER_TEMP/notes.md" \
+            --prerelease="$PRERELEASE"

@@ -68,7 +68,7 @@ A repository selects this policy in its Manifest. [Manifest and Lock](policy-con
 
 ## Policy fields
 
-`policy.toml` uses schema `6`. It needs a printable `release` label of at most 128 characters and `minimum_compiler` in `major.minor.patch` form. It needs at least one capability and one tool per capability. Tools and capabilities run in file order.
+`policy.toml` uses schema `6`. It needs a printable `release` label of at most 128 characters and `minimum_compiler`, the oldest gateseal release that reads it, such as `0.4.0` or the release candidate `0.4.0rc1`. It needs at least one capability and one tool per capability. Tools and capabilities run in file order.
 
 Optional `time_budget_seconds` sets the CI gate's [time budget](ci-gate.md#time-budget) in whole seconds.
 

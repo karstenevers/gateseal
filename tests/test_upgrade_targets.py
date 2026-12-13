@@ -351,6 +351,22 @@ def test_a_gateseal_move_reports_gateseal_alone(policies):
     assert exception_moves(old, new) == {}
 
 
+@pytest.mark.parametrize(
+    "old, new",
+    [
+        ("0.3.0", "0.4.0rc1"),
+        ("0.4.0rc1", "0.4.0rc2"),
+        ("0.4.0rc2", "0.4.0"),
+        ("0.4.0", "0.4.1rc1"),
+    ],
+)
+def test_a_release_candidate_comes_before_its_release(policies, old, new):
+    document = lock_document(policies["bundled"])
+    before, after = released(document, old, "a" * 40), released(document, new, "b" * 40)
+    assert moves(before, after)["gateseal"][2] == "upgrade"
+    assert moves(after, before)["gateseal"][2] == "rollback"
+
+
 def test_another_commit_of_one_release_is_a_change(policies):
     document = lock_document(policies["bundled"])
     other = released(document, __version__, "b" * 40)

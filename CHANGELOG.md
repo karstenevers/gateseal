@@ -125,6 +125,9 @@ them together. Each developer then installs this release and runs
   selects Betterleaks gets one more file, `.gateseal/betterleaks-ignore.txt`,
   which lists no finding. The next `gateseal upgrade` writes the new entries
   and the file.
+- A policy's `minimum_compiler` may name a release candidate of gateseal,
+  such as `0.4.0rc1`. A release candidate comes before its release, so
+  0.4.0rc1 meets a minimum of 0.4.0rc1 but not 0.4.0.
 
 ### Fixed
 

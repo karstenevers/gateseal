@@ -76,6 +76,25 @@ def version_key(text: str) -> tuple[int, int, int]:
     return major, minor, patch
 
 
+GATESEAL_VERSION = re.compile(rf"{STABLE.pattern}(?:rc(?:0|[1-9][0-9]*))?")
+"""A gateseal release: stable, or a release candidate such as 1.2.0rc1."""
+
+
+def gateseal_version(value: object, field: str) -> str:
+    text = string(value, field)
+    if not GATESEAL_VERSION.fullmatch(text):
+        raise GatesealError(
+            "invalid_field", f"{field} must be a release such as 1.2.0 or 1.2.0rc1."
+        )
+    return text
+
+
+def gateseal_version_key(text: str) -> tuple[int, int, int, float]:
+    """Order gateseal releases, each release candidate before its release."""
+    stable, _, candidate = gateseal_version(text, "version").partition("rc")
+    return *version_key(stable), int(candidate) if candidate else math.inf
+
+
 def digest(value: object, field: str) -> str:
     text = string(value, field)
     if not re.fullmatch("[0-9a-f]{64}", text):
