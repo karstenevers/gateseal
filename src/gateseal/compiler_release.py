@@ -12,8 +12,8 @@ from gateseal import __version__
 from gateseal.diagnostics import GatesealError
 from gateseal.validation import (
     fields,
+    gateseal_version,
     string,
-    version,
 )
 
 REPOSITORY = "https://github.com/karstenevers/gateseal"
@@ -107,7 +107,7 @@ class GatesealPin:
             )
         return cls(
             string(item["repository"], "gateseal.repository"),
-            version(item["version"], "gateseal.version"),
+            gateseal_version(item["version"], "gateseal.version"),
             commit,
         )
 

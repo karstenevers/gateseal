@@ -68,6 +68,35 @@ def test_a_policy_records_the_compiler_it_requires():
     assert load_policy(edited).minimum_compiler == "0.0.9"
 
 
+@pytest.mark.parametrize(
+    "minimum, compiler",
+    [
+        ("0.3.0", "0.4.0rc1"),
+        ("0.4.0rc1", "0.4.0rc1"),
+        ("0.4.0rc1", "0.4.0rc2"),
+        ("0.4.0rc2", "0.4.0"),
+    ],
+)
+def test_a_release_candidate_meets_a_minimum_up_to_itself(minimum, compiler):
+    edited = assets(BUNDLED_MINIMUM, f'minimum_compiler = "{minimum}"')
+    assert review_policy(edited, compiler=compiler).minimum_compiler == minimum
+
+
+@pytest.mark.parametrize(
+    "minimum, compiler", [("0.4.0", "0.4.0rc2"), ("0.4.0rc2", "0.4.0rc1")]
+)
+def test_a_release_candidate_comes_before_its_release(minimum, compiler):
+    edited = assets(BUNDLED_MINIMUM, f'minimum_compiler = "{minimum}"')
+    with pytest.raises(GatesealError) as raised:
+        review_policy(edited, compiler=compiler)
+    assert raised.value.code == "incompatible_compiler"
+    assert raised.value.next_step == f"Use gateseal {minimum} or newer."
+
+
+def test_only_gateseal_releases_have_release_candidates():
+    assert "node must be" in refused(assets('node = "24.22.3"', 'node = "24.22.3rc1"'))
+
+
 def test_a_release_label_holds_at_most_128_printable_characters():
     label = "r" * 128
     review = review_policy(

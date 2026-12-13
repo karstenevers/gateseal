@@ -222,9 +222,9 @@ def package_version(package=PACKAGE):
 
 
 def next_release(version):
-    """Return version with its last component one higher: 0.1.0 becomes 0.1.1."""
-    *head, last = version.split(".")
-    return ".".join([*head, str(int(last) + 1)])
+    """Return the next patch release: 0.1.0 and 0.1.0rc1 become 0.1.1."""
+    major, minor, patch = version.partition("rc")[0].split(".")
+    return f"{major}.{minor}.{int(patch) + 1}"
 
 
 def versioned_package(destination, version, package=PACKAGE):
