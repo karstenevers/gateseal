@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "gateseal"
-version = "0.3.0"
+version = "0.4.0rc1"
 description = "Compile reviewed repository policy into native checks"
 dynamic = ["readme"]
 license = "MIT"

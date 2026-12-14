@@ -26,7 +26,7 @@ This small policy offers four capabilities. Repositories choose from them. The c
 ```toml
 schema = 6
 release = "team-2026.11"
-minimum_compiler = "0.3.0"
+minimum_compiler = "0.4.0rc1"
 
 # Capability "hygiene": file checks. A repository may skip check-yaml.
 [capabilities.hygiene]

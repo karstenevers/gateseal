@@ -7,6 +7,10 @@ change the manifest, policy or lock format, and its entry says how to move.
 
 ## [Unreleased]
 
+## [0.4.0rc1] - 2026-12-13
+
+This is a release candidate. Install it with `uv tool install "gateseal==0.4.0rc1"`. A plain `uv tool install gateseal` skips it.
+
 To move a repository from 0.2.0 or 0.3.0, run `gateseal upgrade` with this
 release, or `gateseal upgrade --policy bundled` if the repository uses the
 bundled policy. A team policy from Git moves first: set `schema = 6` in
@@ -652,7 +656,8 @@ The first release.
 - One sealed store per machine that every repository shares for its Python
   interpreters and pre-commit hook environments.
 
-[Unreleased]: https://github.com/karstenevers/gateseal/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/karstenevers/gateseal/compare/v0.4.0rc1...HEAD
+[0.4.0rc1]: https://github.com/karstenevers/gateseal/compare/v0.3.0...v0.4.0rc1
 [0.3.0]: https://github.com/karstenevers/gateseal/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/karstenevers/gateseal/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/karstenevers/gateseal/releases/tag/v0.1.0
