@@ -7,6 +7,12 @@ change the manifest, policy or lock format, and its entry says how to move.
 
 ## [Unreleased]
 
+### Changed
+
+- The docs show `pre-commit install` again as the step for a developer in a
+  configured repository, who needs no gateseal. `gateseal fetch` stays an
+  option, and the docs say what it adds.
+
 ## [0.4.0rc1] - 2026-12-13
 
 This is a release candidate. Install it with `uv tool install "gateseal==0.4.0rc1"`. A plain `uv tool install gateseal` skips it.

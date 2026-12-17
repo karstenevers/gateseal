@@ -1,21 +1,31 @@
 # Work in a configured repository
 
-[Install gateseal](install.md) at the version that `gateseal.lock` names. Also install these tools at the versions that [Requirements](install.md#requirements) gives:
+You do not need gateseal to commit or push. Install these tools at the versions that [Requirements](install.md#requirements) gives:
 
-- Git.
+- Git and pre-commit.
 - mise, if the checks include a release binary such as Betterleaks, or a tool from npm such as ESLint. You need no Node, npm, or pnpm.
+- uv, if the checks include a tool that runs in the uv project, such as Pyright.
 
-From each clone's root, run:
+From each clone's root, install the hooks:
 
 ```sh
-gateseal fetch
+pre-commit install
 ```
 
-The command installs pre-commit and the commit hook. It downloads the hook environments, the selected binaries, and the Node that a tool from npm runs on. A tool from npm installs its packages at its first run, which needs network access. The repository commits no npm lockfile, so that run reads the lockfile from the policy. With a policy from Git, it fetches the policy's commit with your Git, so you need read access to the policy repository. Later commits reuse what is installed and read nothing. Linked worktrees share the clone's hook.
+The command installs the commit hook, and the push hook if the repository has [checks at a push](#checks-at-a-push). If the repository uses Git LFS, see [Git LFS](#git-lfs) first.
 
-If `gateseal.lock` names a release that still has `gateseal setup`, run that release's `gateseal setup --refresh` in each new clone before `gateseal fetch`. A command of a newer release removes the global template that installed the hook.
+The first commit downloads the hook environments, the selected binaries, and the Node that a tool from npm runs on. A tool from npm installs its packages at its first run. The repository commits no npm lockfile, so that run reads the lockfile from the policy. With a policy from Git, it fetches the policy's commit with your Git, so you need read access to the policy repository. Later commits reuse what is installed and read nothing. Linked worktrees share the clone's hook.
 
-To commit without gateseal, see [Use your own pre-commit](install.md#use-your-own-pre-commit).
+### With gateseal
+
+If you [installed gateseal](install.md) at the version that `gateseal.lock` names, you can run `gateseal fetch` instead of `pre-commit install`. It does the same, and helps in these cases:
+
+- **No pre-commit of your own.** It installs the pre-commit that the release pins.
+- **Offline work or a slow network.** It downloads the hook environments and the selected binaries before the first commit. A failed download shows as a download error, not as a failed check.
+- **Git LFS.** It keeps the uploads at a push, whatever the order of setup.
+- **Windows.** It changes a kept hook, such as the push hook of Git LFS, so that pre-commit can start it.
+
+Otherwise, `pre-commit install` is enough.
 
 ## Commit changes
 
@@ -24,20 +34,24 @@ Stage your changes and commit them as usual. The first hook refuses staged gener
 To check all tracked files, run:
 
 ```sh
-gateseal run
+pre-commit run --all-files
 ```
+
+With gateseal, `gateseal run` does the same.
 
 If a hook changes a file, review the change. Stage it. Retry the commit. If Betterleaks reports a real credential, remove it. Rotate it. See [Troubleshoot gateseal](troubleshooting.md) for other errors.
 
 ## Checks at a push
 
-A repository can run its slow checks at `git push` instead of at commit. Its `.pre-commit-config.yaml` then lists `pre-push` under `default_install_hook_types`. `gateseal fetch` then installs the push hook too. Run it again in a clone that has only the commit hook.
+A repository can run its slow checks at `git push` instead of at commit. Its `.pre-commit-config.yaml` then lists `pre-push` under `default_install_hook_types`. `pre-commit install` then installs the push hook too. Run it again in a clone that has only the commit hook.
 
 To run the checks of a push without a push, run:
 
 ```sh
-uvx pre-commit run --hook-stage pre-push --all-files
+pre-commit run --hook-stage pre-push --all-files
 ```
+
+With gateseal and no pre-commit of your own, run `uvx pre-commit` in place of `pre-commit`.
 
 A push then checks the files that it changes. A check of the whole project, such as `tsc`, runs at every push. A failed check stops the push before the remote changes. The CI gate runs the same checks, so a clone without the push hook is still checked there.
 
@@ -50,7 +64,14 @@ A branch without checks at a push keeps the push hook, because another branch ca
 
 ### Git LFS
 
-Git LFS uploads files from its own push hook, and the push hook of pre-commit takes its place. gateseal keeps the uploads with a push hook of Git's configuration that starts Git LFS. With your own pre-commit, set up Git LFS before you install the push hook. Git LFS then uploads before the checks at a push run.
+Git LFS uploads files from its own push hook, and the push hook of pre-commit takes its place. To keep the uploads, set up Git LFS first:
+
+```sh
+git lfs install
+pre-commit install
+```
+
+pre-commit keeps the hook of Git LFS and runs it before the checks at a push. `gateseal fetch` keeps the uploads in any order, with a push hook of Git's configuration that starts Git LFS. On Windows, use `gateseal fetch`, because pre-commit cannot start the push hook that Git LFS writes.
 
 If a push says that no push hook starts Git LFS, see [Troubleshoot gateseal](troubleshooting.md#a-push-runs-no-checks-or-stops-for-git-lfs).
 
