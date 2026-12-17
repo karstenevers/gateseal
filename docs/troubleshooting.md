@@ -12,13 +12,13 @@ The report checks the selected configuration, gateseal's pre-commit, the commit 
 
 ## A commit runs no checks
 
-Run `gateseal fetch` from the clone root. It installs the commit hook in the clone. pre-commit keeps an existing hook as `pre-commit.legacy` and runs it first. A clone without `gateseal.lock` gets no hook from gateseal.
+From the clone root, run `pre-commit install`, or `gateseal fetch` if you installed gateseal. Either installs the commit hook. pre-commit keeps an existing hook as `pre-commit.legacy` and runs it first.
 
 ## A push runs no checks or stops for Git LFS
 
-Run `gateseal fetch` from the clone root. It installs the push hook if the repository has checks at a push. It also adds the hook that starts Git LFS at each push.
+From the clone root, run `pre-commit install` or `gateseal fetch` again. Either installs the push hook if the repository has checks at a push. `gateseal fetch` also adds the hook that starts Git LFS at each push.
 
-If a push reports that no push hook starts Git LFS, Git LFS was set up after the push hook of your own pre-commit. Run `gateseal fetch`. With your own pre-commit, run these commands from the clone's root, unless the message names another repair:
+If a push reports that no push hook starts Git LFS, Git LFS was set up after the push hook of pre-commit. Run `gateseal fetch`, or run these commands from the clone's root, unless the message names another repair:
 
 ```sh
 git lfs update --force
@@ -33,7 +33,7 @@ In a repository with SHA-256 object names, pre-commit 4.7.0 stops the deletion o
 
 ## Git uses a different hooks directory
 
-A `core.hooksPath` setting makes Git use that directory instead of the clone's hooks. gateseal then installs no hook and shows a warning. Remove the setting and run `gateseal fetch` in each clone.
+A `core.hooksPath` setting makes Git use that directory instead of the clone's hooks. gateseal then installs no hook and shows a warning. Remove the setting and run `pre-commit install` in each clone.
 
 To keep the setting, install the launchers in that directory:
 
@@ -47,7 +47,7 @@ gateseal installs pre-commit with uv. Without uv 0.13.6 or later on `PATH`, the 
 
 ## A commit asks for a newer pre-commit
 
-The repository's gateseal release needs a newer pre-commit than the one that runs the commit. Run `gateseal fetch` with the release that `gateseal.lock` names. It installs the pre-commit of that release. With your own pre-commit, update it. Commits in repositories on older releases still pass with the newer pre-commit. The commands of gateseal 0.3.0 and older accept only their own pre-commit, though commits still pass. Move a repository on such a release to a newer one with [`gateseal upgrade`](upgrade.md).
+The repository's gateseal release needs a newer pre-commit than the one that runs the commit. Update your pre-commit, or run `gateseal fetch` with the release that `gateseal.lock` names, which installs the pre-commit of that release. Commits in repositories on older releases still pass with the newer pre-commit. The commands of gateseal 0.3.0 and older accept only their own pre-commit, though commits still pass. Move a repository on such a release to a newer one with [`gateseal upgrade`](upgrade.md).
 
 ## A command reports download_failed
 
