@@ -569,7 +569,7 @@ def test_interrupted_fetch_stops_git_and_its_children(monkeypatch, tmp_path):
 
 
 FIXTURES = "https://github.com/karstenevers/gateseal-fixtures.git"
-FIXTURE_COMMIT = "6978384ad623b05b936e1253d6cdcf7c4dd5598f"
+FIXTURE_COMMIT = "7b85a4454939eaa5cbd8c8b7e9853e0de5776dea"
 """The fixture repository's commit whose policy folder is the bundled policy."""
 
 

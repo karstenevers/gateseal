@@ -31,7 +31,7 @@ Repository commands reject an alternate `GIT_INDEX_FILE` with `alternate_index`.
 
 `status` reports checks named `lock`, `pre-commit`, `launcher`, `push-launcher`, and `mise`. A check is `passed`, `failed`, or `skipped`. `status` exits 3 when a check fails, and 0 when none fails. `mise` is `skipped` unless a selected tool is a release binary or runs on the policy's Node. `push-launcher` is `skipped` unless a selected hook runs at a push. `status` warns when `core.hooksPath` is set or mise's install at first use is off, and names the fix. It uses no network. So in a clone that has not stored its policy, the `lock` check fails and names `gateseal check`, which fetches it.
 
-`status` and `check` describe each selected tool in a `tool` diagnostic. It names the version, capability, origin and kind, and the Node of a tool from npm, such as `Tool eslint 10.15.0 for typescript: built-in, npm-package on Node 24.22.3.`
+`status` and `check` describe each selected tool in a `tool` diagnostic. It names the version, capability, origin and kind, and the Node of a tool from npm, such as `Tool eslint 10.15.0 for typescript: built-in, npm-package on Node 24.24.0.`
 
 ## JSON results
 

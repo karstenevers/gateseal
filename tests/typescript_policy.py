@@ -14,7 +14,7 @@ from gateseal.validation import canonical
 from node_policy import lockfile_path
 from stand_ins import program
 
-NODE = "24.22.3"
+NODE = "24.24.0"
 """The Node that the bundled policy pins."""
 
 OTHER_NODE = "24.22.2"
