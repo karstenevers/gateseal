@@ -16,7 +16,7 @@ from gateseal.validation import canonical
 from test_team_tools import Upstream as TeamUpstream
 from test_team_tools import team
 
-VERSION = "24.22.3"
+VERSION = "24.24.0"
 DIST = f"https://nodejs.org/dist/v{VERSION}/"
 ARM = f"node-v{VERSION}-linux-arm64.tar.gz"
 LINUX = f"node-v{VERSION}-linux-x64.tar.gz"

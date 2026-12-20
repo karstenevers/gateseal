@@ -275,7 +275,7 @@ Every tool from npm runs on the Node that `node` pins at the top of `policy/poli
 
 <!-- policy tables: node -->
 ```toml
-node = "24.22.3"
+node = "24.24.0"
 ```
 
 Run `gateseal policy lock policy` and `gateseal policy check policy`. The lock command records the SHA-256 of each Node archive. It writes npm's lockfile of Prettier, with the integrity hash of each package, to `policy/locks/prettier-<version>.package-lock.json`, and records the file's SHA-256 in `policy.lock`.

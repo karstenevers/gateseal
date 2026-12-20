@@ -12,6 +12,8 @@ change the manifest, policy or lock format, and its entry says how to move.
 - The docs show `pre-commit install` again as the step for a developer in a
   configured repository, who needs no gateseal. `gateseal fetch` stays an
   option, and the docs say what it adds.
+- The bundled policy runs every tool from npm on Node 24.24.0, which has the
+  Node security fixes of 2026-12-09. The tools keep their versions.
 
 ## [0.4.0rc1] - 2026-12-13
 

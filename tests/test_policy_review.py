@@ -94,7 +94,7 @@ def test_a_release_candidate_comes_before_its_release(minimum, compiler):
 
 
 def test_only_gateseal_releases_have_release_candidates():
-    assert "node must be" in refused(assets('node = "24.22.3"', 'node = "24.22.3rc1"'))
+    assert "node must be" in refused(assets('node = "24.24.0"', 'node = "24.24.0rc1"'))
 
 
 def test_a_release_label_holds_at_most_128_printable_characters():

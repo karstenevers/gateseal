@@ -399,11 +399,11 @@ def stale(version, record):
 
 
 def test_a_record_of_another_node_or_other_platforms_is_stale():
-    failure = stale("24.22.4", node_record())
+    failure = stale("24.24.1", node_record())
     assert failure.code == "policy_lock_stale"
     assert str(failure) == (
         f"policy.lock records node {VERSION} for linux-arm64, linux-x64, "
-        "macos-arm64, windows-x64, but gateseal prepares node 24.22.4, which "
+        "macos-arm64, windows-x64, but gateseal prepares node 24.24.1, which "
         "policy.toml pins, for linux-arm64, linux-x64, macos-arm64, windows-x64."
     )
     record = node_record()
@@ -582,12 +582,12 @@ def test_a_node_bump_is_an_edit_and_a_lock(tmp_path, releases):  # noqa: F811
     root = docs(tmp_path)
     authoring.lock(root)
     before = json.loads((root / "policy.lock").read_bytes())
-    (root / "policy.toml").write_text(DOCS.replace(VERSION, "24.22.4"))
+    (root / "policy.toml").write_text(DOCS.replace(VERSION, "24.24.1"))
     assert refused(authoring.check, root).code == "policy_lock_stale"
-    releases.files |= node_files("24.22.4")
+    releases.files |= node_files("24.24.1")
     assert authoring.lock(root).code == "locked"
     after = json.loads((root / "policy.lock").read_bytes())
-    assert after == before | {"node": node_record("24.22.4")}
+    assert after == before | {"node": node_record("24.24.1")}
     assert authoring.check(root).code == "consistent"
 
 
@@ -597,8 +597,8 @@ def test_the_lock_records_the_node_and_upgrade_reports_its_move(tmp_path, releas
     _, before = consumer(load_policy_tree(root), ("hygiene", "docs"))
     native = before["native_artifacts"]
     assert native == {"node": read_node(VERSION, node_record()).lock_entry()[2]}
-    (root / "policy.toml").write_text(DOCS.replace(VERSION, "24.22.4"))
-    releases.files |= node_files("24.22.4")
+    (root / "policy.toml").write_text(DOCS.replace(VERSION, "24.24.1"))
+    releases.files |= node_files("24.24.1")
     authoring.lock(root)
     _, after = consumer(load_policy_tree(root), ("hygiene", "docs"))
     entries = upgrade.report(before, after, frozenset())
@@ -609,8 +609,8 @@ def test_the_lock_records_the_node_and_upgrade_reports_its_move(tmp_path, releas
             "target": "node",
             "state": "upgrade",
             "from": VERSION,
-            "to": "24.22.4",
-            "message": f"node {VERSION} to 24.22.4: upgrade.",
+            "to": "24.24.1",
+            "message": f"node {VERSION} to 24.24.1: upgrade.",
         }
     ]
     _, hygiene = consumer(load_policy_tree(root), ("hygiene",))

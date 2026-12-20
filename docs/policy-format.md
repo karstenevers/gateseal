@@ -72,7 +72,7 @@ A repository selects this policy in its Manifest. [Manifest and Lock](policy-con
 
 Optional `time_budget_seconds` sets the CI gate's [time budget](ci-gate.md#time-budget) in whole seconds.
 
-`node` pins the Node version, in `major.minor.patch` form such as `"24.22.3"`, that every tool from npm runs on. It is required when a tool runs on Node and refused otherwise, both with `invalid_field`. A gateseal release without `node` stops on it with `invalid_field`. So set `minimum_compiler` to the first release that has `node` and the [`npm-package` kind](tool-definitions.md#tools-from-npm). An older gateseal then stops with `incompatible_compiler` and names the release to use.
+`node` pins the Node version, in `major.minor.patch` form, that every tool from npm runs on. It is required when a tool runs on Node and refused otherwise, both with `invalid_field`. A gateseal release without `node` stops on it with `invalid_field`. So set `minimum_compiler` to the first release that has `node` and the [`npm-package` kind](tool-definitions.md#tools-from-npm). An older gateseal then stops with `incompatible_compiler` and names the release to use.
 
 | Field under `capabilities.<name>` | Meaning |
 | --- | --- |
