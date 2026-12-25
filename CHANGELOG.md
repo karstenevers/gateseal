@@ -9,6 +9,9 @@ change the manifest, policy or lock format, and its entry says how to move.
 
 ### Changed
 
+- A new docs page, "Keep CI fast", lists what makes the CI gate faster: the
+  time budget, tests on all cores, a larger runner, a merge queue and the gate
+  as a job of your own workflow.
 - The docs show how to run `python-tests` on all cores with `pytest-xdist`.
 - The docs show `pre-commit install` again as the step for a developer in a
   configured repository, who needs no gateseal. `gateseal fetch` stays an
