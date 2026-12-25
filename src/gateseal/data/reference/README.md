@@ -63,6 +63,8 @@ every other file.
 - `gateseal policy add <tool> <version>` reviews a new version, and
   `gateseal policy pin <tool> <version>` makes a reviewed version the pin.
   Both edit only their own lines of `policy.toml` and keep its comments.
+- `gateseal policy outdated` lists the tools that have a newer stable release
+  than the policy reviews.
 
 ## Generate
 

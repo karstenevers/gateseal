@@ -1,6 +1,6 @@
 # Author a team policy
 
-Create a Git repository for the reviewed checks that other repositories can adopt. Use the gateseal release that those repositories use. The `policy add` and `policy lock` commands need network access to upstream releases.
+Create a Git repository for the reviewed checks that other repositories can adopt. Use the gateseal release that those repositories use. The `policy add`, `policy lock` and `policy outdated` commands need network access to upstream releases.
 
 ## Start a policy
 
@@ -61,6 +61,60 @@ gateseal policy check policy
 The first command checks the reviewed releases against upstream and updates `policy.lock` and `locks/`. The second selects the reviewed version as the default. Review both files before committing. To remove a reviewed version, move its pin first if necessary. Remove it from `reviewed` and any `requires` entry. Run `gateseal policy lock policy`.
 
 If a tag or checksum changed upstream, `policy lock` reports `upstream_changed`. Investigate the change before accepting it. If you approve it, delete `policy/policy.lock`. Regenerate it and review every change before committing. See [Policy lock](policy-format.md#policy-lock) for errors.
+
+## Keep tool versions current
+
+A scheduled job can open a pull request when tools of your policy have newer releases. You read the release notes, merge the pull request and choose the default versions.
+
+To see now which tools have a newer release, run:
+
+```sh
+gateseal policy outdated policy
+```
+
+The command changes no file. For each tool with a newer release than the policy reviews, it lists the pin, the newest release and a link to the release notes. It skips pre-releases.
+
+To run the job each week in GitHub Actions, copy this workflow into the policy repository, such as to `.github/workflows/tool-releases.yml`. Replace `VERSION` with your gateseal release:
+
+<!-- workflow: tool releases -->
+```yaml
+name: tool releases
+on:
+  schedule:
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: tool-releases
+jobs:
+  tool-releases:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+        with:
+          install: false
+      - run: uvx --python 3.14.10 "gateseal==VERSION" policy outdated policy --pull-request
+        env:
+          GATESEAL_UPGRADE_TOKEN: ${{ secrets.GATESEAL_UPGRADE_TOKEN }}
+```
+
+The job uses mise to lock tools from npm. Add the secret `GATESEAL_UPGRADE_TOKEN` to the policy repository, with the access that [Follow policy releases automatically](upgrade.md#follow-policy-releases-automatically) describes.
+
+The job runs each week, or when you start it by hand:
+
+- **A tool has a newer release.** The job adds the release to the reviewed versions, as `gateseal policy add` does. It commits the changed files on the branch `gateseal/tools/main`, named after the branch the job runs on, and opens a pull request. Every pin stays. After the merge, make a version the default with `gateseal policy pin`.
+- **A pull request is already open.** The job replaces its commit and updates its text. gateseal owns the branch, so do not add commits to it.
+- **Every tool is current.** The job changes nothing.
+- **A release cannot be added.** The job leaves it out, and the pull request gives the reason under "Not added". When the job can add no release, it fails, and its log gives each reason.
+
+The job does not add these releases:
+
+- **ESLint with presets.** To read the presets, gateseal runs the code of the new release. The job can push to the repository, so it leaves the release out. Review the release, then run `gateseal policy add` for it.
+- **A release that needs other npm packages.** The job does not change the policy's `node` or a tool's npm `packages`. If a package requires a matching tool version, change the version and its `packages` in `policy.toml` together, then run `gateseal policy lock policy`.
 
 ## Test a candidate
 

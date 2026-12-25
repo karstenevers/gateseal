@@ -9,6 +9,10 @@ change the manifest, policy or lock format, and its entry says how to move.
 
 ### Added
 
+- `gateseal policy outdated` lists the tools of a policy that have a newer
+  stable release. In a CI job, `--pull-request` adds those releases to the
+  reviewed versions in one pull request and changes no pin. See "Keep tool
+  versions current" in the policy author's guide.
 - Tested definitions for a team policy, of
   [ShellCheck, shfmt, hadolint and actionlint](docs/add-a-tool.md#lint-shell-scripts-dockerfiles-and-workflows)
   and of [codespell and yamllint](docs/add-a-tool.md#check-spelling-and-yaml-style).

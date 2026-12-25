@@ -1,13 +1,15 @@
 """Author a Policy: start one, review and pin versions, lock and check it.
 
-gateseal policy lock and gateseal policy add are the only commands that read
-facts from upstream. They resolve each reviewed version through its Tool Kind
-and write the Policy Lock with the lockfiles under locks/ that it names, and
-delete each lockfile there that it no longer names. Every other command,
-gateseal policy check included, loads a policy offline and refuses a lock
-that disagrees with policy.toml or with its lockfiles.
+gateseal policy lock and gateseal policy add read facts from upstream. They
+resolve each reviewed version through its Tool Kind and write the Policy Lock
+with the lockfiles under locks/ that it names, and delete each lockfile there
+that it no longer names. gateseal policy outdated, in tool_releases, reads
+only which releases upstream has. Every other command, gateseal policy check
+included, loads a policy offline and refuses a lock that disagrees with
+policy.toml or with its lockfiles.
 """
 
+import contextlib
 import http.client
 import json
 import os
@@ -15,7 +17,7 @@ import platform
 import tempfile
 import urllib.error
 import urllib.request
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Collection, Generator, Iterable, Mapping
 from pathlib import Path
 from typing import cast
 
@@ -63,28 +65,41 @@ TIMEOUT = 60  # pytestmut: skip[num.shift] -- any timeout near a minute serves
 
 
 class Releases:
-    """The upstream gateseal policy lock and add read: Git tags and release files.
+    """The upstream that policy commands read: Git tags and release files.
 
     Tags come through the user's Git, as a policy release does, so Git's
     credentials and url.<base>.insteadOf apply. Release files come over HTTPS
     with the proxy and trust settings Python reads from the environment.
     npm resolves lockfiles on node, the policy's Node, as a hook's npm installs.
     A failed read's next step is to rerun the command that started it.
+    Without run_code, it runs no code of a release, so it reads no preset.
     """
 
     node: Node
 
-    def __init__(self, git: str, scratch: Path, rerun: str) -> None:
+    def __init__(
+        self, git: str, scratch: Path, rerun: str, run_code: bool = True
+    ) -> None:
         self.git = git
         self.scratch = scratch
         self.rerun = rerun
+        self.run_code = run_code
+
+    def tags(self, repository: str) -> Iterable[str]:
+        with self._origin(repository) as origin:
+            return origin.tags()
 
     def tagged(self, repository: str, tag: str) -> str | None:
+        with self._origin(repository) as origin:
+            return origin.peeled(tag)
+
+    @contextlib.contextmanager
+    def _origin(self, repository: str) -> Generator[sources.Remote]:
         try:
             with sources.remote(
                 self.git, self.scratch, repository, subject="the repository"
             ) as origin:
-                return origin.peeled(tag)
+                yield origin
         except GatesealError as exc:
             raise GatesealError(
                 "upstream_unavailable",
@@ -120,6 +135,24 @@ class Releases:
         return lockfile
 
     def evaluate(
+        self,
+        lockfile: Mapping[str, object],
+        program: Path,
+        argument: object,
+        tool: str,
+        version: str,
+    ) -> object:
+        if not self.run_code:
+            raise GatesealError(
+                "review_by_hand",
+                f"Locking {tool} {version} runs the code of its packages to read "
+                "its presets, so a job that can push to this repository does not.",
+                next_step=f"Review {tool} {version}, then run {self.rerun} in the "
+                "policy directory.",
+            )
+        return self._evaluate(lockfile, program, argument, tool, version)
+
+    def _evaluate(
         self,
         lockfile: Mapping[str, object],
         program: Path,
@@ -373,16 +406,9 @@ def _recorded(
     }, document.get(NODE)
 
 
-def _resolve(
-    reader: Callable[[str], bytes], existing: bytes | None, rerun: str
-) -> tuple[dict[str, bytes], Policy]:
-    """Return the Policy Lock of every version the policy reviews, and the policy.
-
-    The files come by name: each lockfile, then policy.lock. A fact the
-    existing lock records is kept and must equal upstream's; only a version
-    or platform without one gets new facts. The new lock must pass the check
-    every load runs.
-    """
+@contextlib.contextmanager
+def open_upstream(rerun: str, *, run_code: bool = True) -> Generator[Releases]:
+    """Yield the upstream for one command, which rerun names in a next step."""
     release = platform.python_version()
     if not trusted(release):
         raise GatesealError(
@@ -393,10 +419,27 @@ def _resolve(
             f"Run uv tool install --reinstall --python {first_trusted(PYTHON)} "
             f"gateseal=={__version__}, then rerun {rerun}.",
         )
+    with tempfile.TemporaryDirectory(prefix="gateseal-") as scratch:
+        yield Releases(find_tool("git"), Path(scratch), rerun, run_code)
+
+
+def _resolve(
+    reader: Callable[[str], bytes],
+    existing: bytes | None,
+    rerun: str,
+    *,
+    run_code: bool = True,
+) -> tuple[dict[str, bytes], Policy]:
+    """Return the Policy Lock of every version the policy reviews, and the policy.
+
+    The files come by name: each lockfile, then policy.lock. A fact the
+    existing lock records is kept and must equal upstream's; only a version
+    or platform without one gets new facts. The new lock must pass the check
+    every load runs.
+    """
     review = review_policy(reader)
     recorded, node = _recorded(existing, reader)
-    with tempfile.TemporaryDirectory(prefix="gateseal-") as scratch:
-        upstream = Releases(find_tool("git"), Path(scratch), rerun)
+    with open_upstream(rerun, run_code=run_code) as upstream:
         document: dict[str, object] = {"generated_by": LOCK_COMMAND}
         if review.node is not None:
             document[NODE] = lock_node(review.node, node, upstream)
@@ -471,7 +514,7 @@ def _pin_step(catalog: Catalog, tool: str, exact: str) -> tuple[str, ...]:
     )
 
 
-def add(root: Path, tool: str, requested: str) -> Result:
+def add(root: Path, tool: str, requested: str, *, run_code: bool = True) -> Result:
     """Review an exact version of tool, and lock its facts from upstream.
 
     The version goes into the tool's reviewed list in policy.toml and its
@@ -490,6 +533,7 @@ def add(root: Path, tool: str, requested: str) -> Result:
             lambda name: edited if name == POLICY else snapshot.read(name),
             snapshot.read_optional(LOCK),
             command,
+            run_code=run_code,
         )
     except MissingUpstream as exc:
         if not new or (exc.name, exc.version) != (tool, exact):
