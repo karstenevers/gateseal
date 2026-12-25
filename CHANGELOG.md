@@ -7,6 +7,11 @@ change the manifest, policy or lock format, and its entry says how to move.
 
 ## [Unreleased]
 
+### Added
+
+- [Tested definitions](docs/add-a-tool.md#lint-shell-scripts-dockerfiles-and-workflows)
+  of ShellCheck, shfmt, hadolint and actionlint for a team policy.
+
 ### Changed
 
 - The docs show how to run `python-tests` on all cores with `pytest-xdist`.
