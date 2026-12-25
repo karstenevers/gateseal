@@ -4,6 +4,7 @@ import shutil
 import stat
 
 import pytest
+from conftest import MODE_BITS
 from gateseal import sources
 from gateseal.diagnostics import GatesealError
 from gateseal.worktree import (
@@ -67,6 +68,7 @@ def test_another_index_is_refused_rather_than_ignored(root, tmp_path, monkeypatc
     assert "GIT_INDEX_FILE" in error.next_step
 
 
+@MODE_BITS
 def test_the_preparation_folder_is_private_and_made_once(root):
     worktree = locate_worktree(root)
     assert not worktree.preparation.exists()
@@ -117,19 +119,16 @@ def test_a_writer_deletes_the_scratch_folders_a_killed_one_left(root, tmp_path):
     (local / sources.STORE / ".gateseal-0c").mkdir(parents=True)
     with operation_lock(local):
         left = sorted(entry.name for entry in local.iterdir())
-    assert left == sorted([".gateseal-link", "operation.lock", sources.STORE])
+    assert left == sorted([".gateseal-link", sources.STORE])
     assert (local / sources.STORE / ".gateseal-0c").is_dir()
     assert (outside / "kept").read_text() == "kept\n"
 
 
-def test_the_writer_lock_is_a_private_file_and_never_a_link(root, tmp_path):
-    local = preparation_directory(locate_worktree(root))
-    lock = local / "operation.lock"
-    with operation_lock(local):
-        assert stat.S_IMODE(lock.stat().st_mode) == 0o600
-    lock.unlink()
+def test_the_writer_lock_follows_no_link(tmp_path):
     target = tmp_path / "target"
-    target.write_text("")
-    lock.symlink_to(target)
-    with pytest.raises(OSError), operation_lock(local):
+    target.mkdir()
+    link = tmp_path / "link"
+    link.symlink_to(target, target_is_directory=True)
+    with pytest.raises(GatesealError) as failure, operation_lock(link):
         pass
+    assert failure.value.code == "unsafe_path"

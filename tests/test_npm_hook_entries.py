@@ -10,6 +10,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -98,7 +99,9 @@ def test_the_npm_tool_hook_imports_no_module_of_the_python_path(tmp_path):
     [entry] = [hook["entry"] for hook in declared if hook["id"] == NPM_TOOL_HOOK]
     (tmp_path / "platform.py").write_text("raise SystemExit('planted')\n")
     env = os.environ | {"PYTHONPATH": str(tmp_path)}
-    command = [*shlex.split(entry), "tool", "tool"]
+    program, *arguments = shlex.split(entry)
+    # pre-commit looks a program up on PATH, which Windows would not search first.
+    command = [shutil.which(program), *arguments, "tool", "tool"]
     ran = subprocess.run(command, cwd=tmp_path, env=env, capture_output=True, text=True)
     assert (ran.returncode, ran.stderr) == (
         127,

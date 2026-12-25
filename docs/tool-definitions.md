@@ -14,15 +14,16 @@ A team definition cannot reuse the name of a built-in definition, or the reserve
 | `configuration.format` | Optional `toml` or `eslint`. The generated file is `.gateseal/<name>.toml` or, for `eslint`, `.gateseal/<name>.json`. |
 | `files.<key>` | Optional fixed file with lowercase `extension` and text `content` using LF line endings. |
 | `hooks.<id>` | At least one hook. See [Hooks](#hooks). |
-| `history.args` | Optional arguments of the tool's executable for a CI history scan, for a `release-binary`, `uv-project` or `npm-package` tool. Include `{range}` exactly once. |
+| `history.args` | Optional arguments of the tool's executable for a CI history scan, for a `release-binary`, `uv-project` or `npm-package` tool. Include `{range}` exactly once. `{git-dir}` names the worktree's own Git directory, where no commit can add a file. |
 | `choices.<name>` | Optional [choice](#choices) in the tool configuration. It needs a `toml` configuration. |
 | `network` | Optional `true` for a tool that asks a service on the network. A `release-binary` tool then also gets the proxy and certificate variables. Defaults to `false`. |
+| `start_files` | Optional paths, from the repository root, of the files that the tool reads besides the files it checks, such as `["uv.lock", "pyproject.toml"]`. When a change touches one, the [CI gate](ci-gate.md#what-the-gate-checks) checks every file. So the tool's check starts even when the change touches no file of its types, as long as the repository has one. |
 
 An unsupported kind or value gives `unsupported_tool_definition`. So does a kind, stage or format that an older gateseal release lacks. Set the policy's `minimum_compiler` to the first release that has it. Unknown fields are invalid.
 
 Use the push stage for a tool that is too slow for each commit. Each clone then needs the push hook. See [Checks at a push](work-in-a-configured-repository.md#checks-at-a-push).
 
-A tool with the `project` scope reads the working tree, so a capability with such a tool cannot expose `exclude`. Its hook runs at every commit or push of its stage, also when the change only deletes files. With `types_or`, the hook runs only when a changed file has one of those types.
+A tool with the `project` scope reads the working tree, so a capability with such a tool cannot expose `exclude`. Its hook runs at every commit or push of its stage, also when the change only deletes files. With `types_or`, the hook runs only when a file it checks has one of those types: a changed file, or any tracked file when the [CI gate](ci-gate.md#what-the-gate-checks) checks every file.
 
 ## Hooks
 
@@ -48,7 +49,7 @@ output = "plain"
 finding_exit_codes = [1]
 ```
 
-gateseal's own hooks `gateseal-check`, `gateseal-lfs-check`, `gateseal-node-packages` and `gateseal-npm-tool` keep their IDs and names. A hook with one of them gives `duplicate_identifier`.
+gateseal's own hooks `gateseal-check`, `gateseal-lfs-check`, `gateseal-node-packages`, `gateseal-npm-tool` and `gateseal-uv-tool` keep their IDs and names. A hook with one of them gives `duplicate_identifier`.
 
 ## Reports
 
@@ -59,14 +60,12 @@ A hook can leave a file for a later hook, such as coverage data for a hook that 
 name = "tests with coverage"
 output = "plain"
 args = ["run", "--data-file", "{coverage.data}", "-m", "pytest"]
-types_or = ["python", "pyi"]
 writes = ["coverage.data"]
 
 [hooks.coverage-json]
 name = "coverage report"
 output = "plain"
 args = ["json", "--data-file", "{coverage.data}", "-o", "{coverage.json}"]
-types_or = ["python", "pyi"]
 reads = ["coverage.data"]
 writes = ["coverage.json"]
 ```
@@ -85,7 +84,7 @@ A `pre-commit-repository` source has an HTTPS `repository` and a `tag` pattern t
 
 ### Release binaries
 
-A `release-binary` source also has `archive`, `checksums`, and `platforms`. The archive pattern contains `{platform}` and may contain `{version}`. The checksum filename may contain `{version}`. Map at least one of `linux-x64`, `linux-arm64` and `macos-arm64` to its upstream platform name. Set `executable.name` to the bare program name.
+A `release-binary` source also has `archive`, `checksums`, and `platforms`. The archive pattern contains `{platform}` and may contain `{version}`. The checksum filename may contain `{version}`. Map at least one of `linux-x64`, `linux-arm64`, `macos-arm64` and `windows-x64` to its upstream platform name. When the archives have different endings, put the ending in each name, such as `windows_x64.zip`. Set `executable.name` to the bare program name. On Windows, gateseal adds `.exe`.
 
 mise checks the archive's recorded SHA-256 when it downloads the archive. With `executable.check_at_commit = true`, the policy lock also records the program's SHA-256, and the commit hook checks the installed copy. `gateseal run` and the CI gate do not make this check.
 
@@ -104,7 +103,11 @@ extras = ["cli"]
 groups = ["typing"]
 ```
 
-- **Environment.** Each tool has its own environment, `.gateseal/environments/<name>`, which Git ignores. At each run, uv installs exactly what the repository's `uv.lock` pins, with the default dependency groups. The hook does not read or change `.venv`.
+Each hook is gateseal's own hook `gateseal-uv-tool`, with the tool's hook ID as its `alias`. So `SKIP=pyright` and `pre-commit run pyright` name the hook by its own ID. When the hook fails, pre-commit prints `hook id: gateseal-uv-tool` below the hook's name. The hook exits 127 when it cannot start uv, so list no 127 in `finding_exit_codes`.
+
+The kind guarantees these things, whatever a definition says:
+
+- **Environment.** Each tool has its own environment, `.gateseal/environments/<name>`, which Git ignores. At each run, uv installs exactly what the repository's `uv.lock` pins, with the default dependency groups. The hook does not read or change `.venv`, even when `UV_PROJECT_ENVIRONMENT` names it.
 - **Project.** The repository needs `pyproject.toml` and a regular `uv.lock` file at its root. Otherwise `gateseal configure` and `gateseal check` stop with `missing_project`. The hook stops when `uv.lock` is out of date. gateseal does not detect a uv workspace in a folder above the repository, whose `uv.lock` uv would use.
 - **A package with the tool's name.** `uv.lock` can install a package with the tool's name and pinned version from the project's own source. uv would then run that package in the tool's place. So the commit check, and every command that reads the Lock, stop with `shadowed_tool`.
 - **An analyzer.** The tool's Python finds the tool's own dependencies before the project's packages. So make an analyzer read the tool's environment by name, as the [mypy example](add-a-tool.md#add-mypy-a-tool-that-imports-the-project) does with `--python-executable`.

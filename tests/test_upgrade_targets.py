@@ -351,6 +351,22 @@ def test_a_gateseal_move_reports_gateseal_alone(policies):
     assert exception_moves(old, new) == {}
 
 
+@pytest.mark.parametrize(
+    "old, new",
+    [
+        ("0.3.0", "0.4.0rc1"),
+        ("0.4.0rc1", "0.4.0rc2"),
+        ("0.4.0rc2", "0.4.0"),
+        ("0.4.0", "0.4.1rc1"),
+    ],
+)
+def test_a_release_candidate_comes_before_its_release(policies, old, new):
+    document = lock_document(policies["bundled"])
+    before, after = released(document, old, "a" * 40), released(document, new, "b" * 40)
+    assert moves(before, after)["gateseal"][2] == "upgrade"
+    assert moves(after, before)["gateseal"][2] == "rollback"
+
+
 def test_another_commit_of_one_release_is_a_change(policies):
     document = lock_document(policies["bundled"])
     other = released(document, __version__, "b" * 40)
@@ -433,17 +449,17 @@ def test_an_exception_entry_names_the_version_and_the_pin(policies):
     assert all(value in entry["message"] for value in named)
 
 
-def test_a_gateseal_move_names_setup_of_the_new_release(policies):
+def test_a_gateseal_move_names_fetch_of_the_new_release(policies):
     after = lock_document(policies["bundled"])
     before = released(after, "0.0.9", "a" * 40)
     result = upgrade._result(
         before, upgrade.Plan({LOCK: canonical(after)}, ()), (LOCK,)
     )
     assert (result.code, result.changed) == ("upgraded", (LOCK,))
-    setup, review = result.next_steps
-    assert setup == (
-        f"Have each developer run uvx gateseal@{__version__} setup, so git commit "
-        "runs pre-commit 4.7.0."
+    fetch, review = result.next_steps
+    assert fetch == (
+        f"Have each developer run uvx gateseal@{__version__} fetch, so git commit "
+        "runs pre-commit 4.7.0 or newer."
     )
     assert "git diff" in review
     moved = f"gateseal 0.0.9 at {'a' * 40} to {__version__} at {PIN.commit}: upgrade."

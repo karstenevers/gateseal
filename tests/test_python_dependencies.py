@@ -13,7 +13,7 @@ import socket
 from importlib.resources import files
 
 import pytest
-from conftest import on_machine
+from conftest import native, on_machine
 from gateseal.validation import canonical
 from gateseal.worktree import locate_worktree
 from installation import clone, process, success
@@ -127,11 +127,19 @@ def stage(root, files):
 
 def test_the_clean_project_passes_both_checks(installed, checked):
     config = json.loads((checked / ".pre-commit-config.yaml").read_bytes())
-    entries = {hook["id"]: hook for repo in config["repos"] for hook in repo["hooks"]}
+    entries = {
+        hook.get("alias", hook["id"]): hook
+        for repo in config["repos"]
+        for hook in repo["hooks"]
+    }
     assert entries["uv-lock"]["args"] == ["--check"]
-    assert entries["deptry"]["entry"].endswith(
-        "-- python .gateseal/deptry-launcher.txt --no-ansi ."
-    )
+    assert entries["deptry"]["args"][-5:] == [
+        "--",
+        "python",
+        ".gateseal/deptry-launcher.txt",
+        "--no-ansi",
+        ".",
+    ]
     stage(checked, {"src/labels/names.py": "import idna\n\nNAME = idna.decode\n"})
     result, output = commit(checked)
     assert result.returncode == 0, output
@@ -175,8 +183,8 @@ def test_an_undeclared_import_stops_the_commit(checked):
     result, output = commit(checked)
     assert result.returncode == 1, output
     assert (
-        "src/labels/settings.py:1:8: DEP001 'yaml' imported but missing from the "
-        "dependency definitions"
+        f"{native('src/labels/settings.py')}:1:8: DEP001 'yaml' imported but missing "
+        "from the dependency definitions"
     ) in hook_output(output, "deptry")
 
 
@@ -237,7 +245,11 @@ def test_selecting_python_alone_adds_no_dependency_check(tmp_path):
     success(["git", "init", "--quiet", "--initial-branch=main", root], tmp_path)
     configure_in_process(locate_worktree(root), ("hygiene", "python"))
     config = json.loads((root / ".pre-commit-config.yaml").read_bytes())
-    ids = {hook["id"] for repo in config["repos"] for hook in repo["hooks"]}
+    ids = {
+        hook.get("alias", hook["id"])
+        for repo in config["repos"]
+        for hook in repo["hooks"]
+    }
     assert "ruff-check" in ids and not ids & NEW_HOOKS
 
 
@@ -319,7 +331,7 @@ def test_the_audit_runs_only_in_the_gate(installed, origin, service, tmp_path):
     consumer, env = audited(installed, origin, tmp_path, "v1", project("3.6"))
     script = consumer / "scripts/ready.sh"
     script.parent.mkdir()
-    script.write_text("#!/bin/sh\necho ready\n")
+    script.write_text("#!/usr/bin/env sh\necho ready\n")
     script.chmod(0o755)
     manifest = consumer / "gateseal.toml"
     manifest.write_text(
@@ -327,7 +339,6 @@ def test_the_audit_runs_only_in_the_gate(installed, origin, service, tmp_path):
         'run = "scripts/ready.sh"\nstages = ["push", "ci"]\n'
     )
     installed.cli(consumer, "configure", env=env)
-    installed.cli(consumer, "setup", "--refresh", env=env)
     service.requests.clear()
     success(["git", "add", "-A"], consumer)
     result, output = commit(consumer, env)

@@ -8,11 +8,9 @@ stand-in for gateseal's repository at the commit that the Lock pins.
 import json
 import os
 import re
-import shutil
-from pathlib import Path
 
 import pytest
-from conftest import TRACKED, published_origin, stderr_refusal
+from conftest import SCRIPTS, published_origin, stderr_refusal, without_gateseal
 from gateseal import __version__, commit_check
 from gateseal.compiler_release import PRE_COMMIT, REPOSITORY
 from gateseal.diagnostics import NEXT_STEPS
@@ -27,14 +25,21 @@ STAGE_ALL = (
 )
 
 
-@pytest.fixture
-def staged(tmp_path, monkeypatch):
-    """A clone whose index holds the files that configure wrote, as the cwd."""
+LEAKS_IGNORE = ".gateseal/betterleaks-ignore.txt"
+
+
+def staged_clone(tmp_path, monkeypatch, capabilities):
+    """Return a clone whose index holds the files that configure wrote, as the cwd."""
     root = clone(tmp_path / "origin", tmp_path / "consumer ü")
-    configure(locate_worktree(root), ["hygiene"])
-    success(["git", "add", *TRACKED], root)
+    configure(locate_worktree(root), capabilities)
+    success(["git", "add", "-A"], root)
     monkeypatch.chdir(root)
     return root
+
+
+@pytest.fixture
+def staged(tmp_path, monkeypatch):
+    return staged_clone(tmp_path, monkeypatch, ["hygiene"])
 
 
 def hook(capsys):
@@ -53,15 +58,26 @@ def test_the_staged_files_gateseal_wrote_pass(staged, capsys):
     assert hook(capsys) == (0, "")
 
 
-def test_an_edited_owned_file_fails_only_once_it_is_staged(staged, capsys):
-    (staged / CONFIG).write_text("repos: []\n")
+@pytest.mark.parametrize(
+    ("capabilities", "name", "text"),
+    [
+        (["hygiene"], CONFIG, "repos: []\n"),
+        (["hygiene", "secrets"], LEAKS_IGNORE, "leak.txt:aws-access-token:1\n"),
+    ],
+    ids=["configuration", "ignore file of betterleaks"],
+)
+def test_an_edited_owned_file_fails_only_once_it_is_staged(
+    tmp_path, monkeypatch, capsys, capabilities, name, text
+):
+    root = staged_clone(tmp_path, monkeypatch, capabilities)
+    (root / name).write_text(text)
     assert hook(capsys) == (0, "")
-    success(["git", "add", CONFIG], staged)
+    success(["git", "add", name], root)
     assert hook(capsys) == (
         1,
         (
-            f"The staged {CONFIG} differs from the file gateseal wrote.",
-            f"Undo the edit to {CONFIG}, or change gateseal.toml and run gateseal "
+            f"The staged {name} differs from the file gateseal wrote.",
+            f"Undo the edit to {name}, or change gateseal.toml and run gateseal "
             f"configure. {STAGE_ALL}",
         ),
     )
@@ -204,12 +220,7 @@ def test_a_developers_own_pre_commit_runs_the_hook_without_gateseal(
     origin = published_origin(installed, tmp_path)
     home = tmp_path / "developer ü"
     home.mkdir()
-    path = os.pathsep.join(
-        entry
-        for entry in os.environ["PATH"].split(os.pathsep)
-        if not (Path(entry) / "gateseal").exists()
-    )
-    assert shutil.which("gateseal", path=path) is None
+    path = without_gateseal(os.environ["PATH"])
     env = dict(
         os.environ,
         HOME=str(home),
@@ -228,14 +239,14 @@ def test_a_developers_own_pre_commit_runs_the_hook_without_gateseal(
     tools = home / "own pre-commit"
     success(["uv", "venv", "--quiet", "--python", python, tools], home, env)
     success(
-        ["uv", "pip", "install", "--quiet", "--python", tools / "bin" / "python"]
+        ["uv", "pip", "install", "--quiet", "--python", tools]
         + [f"pre-commit=={PRE_COMMIT}"],
         home,
         env,
     )
     clone = home / "clone"
     success(["git", "clone", "--quiet", origin, clone], home, env)
-    success([tools / "bin" / "pre-commit", "install"], clone, env)
+    success([tools / SCRIPTS / "pre-commit", "install"], clone, env)
     (clone / "notes.txt").write_text("notes\n")
     success(["git", "add", "notes.txt"], clone, env)
     committed = success(["git", "commit", "-m", "Add notes"], clone, env)
@@ -243,6 +254,8 @@ def test_a_developers_own_pre_commit_runs_the_hook_without_gateseal(
     assert re.search(r"Check files and tools against gateseal\.lock\.+Passed", shown), (
         shown
     )
-    [hook] = (home / "pre-commit home").glob("repo*/py_env-*/bin/gateseal-check")
+    [hook] = (home / "pre-commit home").glob(
+        f"repo*/py_env-*/{SCRIPTS}/gateseal-check*"
+    )
     version = success([hook.parent / "python", "--version"], clone, env).stdout
     assert version.startswith(f"Python {python}."), version

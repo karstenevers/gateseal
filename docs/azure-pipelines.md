@@ -60,6 +60,18 @@ Add keys to `[ci]`, such as `branches`, `schedule` or `timeout_minutes`. Then ru
 
 These keys need gateseal 0.3.0 or later. Move the repository to it with `gateseal upgrade` first.
 
+## Follow policy releases
+
+A second pipeline can open a pull request for each new release of a team policy. [Follow policy releases automatically](upgrade.md#follow-policy-releases-automatically) says what it does. Add `follow_policy = true` to `[ci]`, run `gateseal configure`, and commit `azure-pipelines-gateseal-upgrade.yml`. Then set it up one time:
+
+1. Create a pipeline as in [Create the pipeline](#create-the-pipeline), with the path `/azure-pipelines-gateseal-upgrade.yml`. Rename it to `gateseal-upgrade`.
+2. Open **Project settings**, then **Repositories**, and select the repository. On the **Security** tab, select the build identity `PROJECT Build Service (ORGANIZATION)`. Set **Contribute**, **Create branch** and **Contribute to pull requests** to **Allow**. The job runs as this identity only while **Limit job authorization scope to current project for non-release pipelines** is on in the project's **Pipelines** settings, as it is by default.
+3. Every pipeline of the project runs as the build identity, so a pull request's own pipeline could approve the pull request. In the branch policies of the default branch, add a group of people under **Automatically included reviewers**, make it **Required**, and leave **Allow requestors to approve their own changes** off. A vote of the build identity then does not count.
+
+The job pushes the branch `gateseal/upgrade/main`, named after the branch it runs on, and opens the pull request with its own token. A pull request that the job opens starts the [build validation policy](#require-the-gate-for-pull-requests), so the gate checks it. Azure Repos gives the creator of a branch the right to force-push it, so the job can replace its commit.
+
+The pipeline runs each day on `default_branch`, so it needs `default_branch` and cannot be used with `standalone = false`.
+
 ## Run the gate in your own pipeline
 
 To run the gate as a job of your own pipeline, add `standalone = false` and leave out `default_branch`, `branches` and `schedule`:

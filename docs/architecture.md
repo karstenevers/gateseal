@@ -92,13 +92,13 @@ The Manifest may skip only the hooks that the policy lists as optional. The tag 
 ```mermaid
 flowchart TD
     accTitle: How gateseal checks a commit
-    accDescr: git commit starts pre-commit. pre-commit runs gateseal-check first, which compares the staged generated files with the staged Lock. If it passes, pre-commit runs each tool's hook. A Python hook runs in the environment that pre-commit built. A release binary starts through mise, which installs it at first use and checks its archive. A project tool starts through uv run, which installs the packages that the repository's uv.lock pins and the pinned tool. A tool from npm starts through gateseal-npm-tool, which reads the pinned Node and the SHA-256 of the tool's lockfile from gateseal.lock. mise installs that Node at first use and checks its archive. npm installs the locked packages once into the user's cache folder, from the lockfile of the pinned policy.
+    accDescr: git commit starts pre-commit. pre-commit runs gateseal-check first, which compares the staged generated files with the staged Lock. If it passes, pre-commit runs each tool's hook. A Python hook runs in the environment that pre-commit built. A release binary starts through mise, which installs it at first use and checks its archive. A project tool starts through gateseal-uv-tool, which starts uv run in the tool's own environment. uv installs the packages that the repository's uv.lock pins and the pinned tool. A tool from npm starts through gateseal-npm-tool, which reads the pinned Node and the SHA-256 of the tool's lockfile from gateseal.lock. mise installs that Node at first use and checks its archive. npm installs the locked packages once into the user's cache folder, from the lockfile of the pinned policy.
     git["git commit"] -- "starts" --> precommit["pre-commit"]
     precommit -- "1. runs first" --> check["gateseal-check<br/>staged files against the staged Lock"]
     precommit -- "2. runs each Python hook" --> python["Python hooks, such as Ruff"]
     precommit -- "2. runs each binary hook" --> mise["mise exec"]
     mise -- "installs at first use,<br/>checks the archive, starts" --> binary["Release binaries,<br/>such as Betterleaks"]
-    precommit -- "2. runs each project hook" --> uv["uv run"]
+    precommit -- "2. runs each project hook" --> uv["gateseal-uv-tool<br/>uv run in the tool's environment"]
     uv -- "installs the locked packages<br/>and the pinned tool, starts" --> project["Project tools,<br/>such as Pyright"]
     precommit -- "2. runs each npm hook" --> node["gateseal-npm-tool<br/>pinned Node from mise"]
     node -- "has mise install Node at first use, checks the archive;<br/>installs the locked packages once, starts" --> npmtool["Tools from npm,<br/>such as ESLint and Prettier"]

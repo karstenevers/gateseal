@@ -1,12 +1,12 @@
 """Each uv-project tool runs in its own exact environment.
 
-The hook names the tool's folder under .gateseal/environments and the
-project's extras and dependency groups that the definition lists. The team
-policy holds the mypy definition of docs/add-a-tool.md.
+The hook names the tool, whose folder under .gateseal/environments gateseal's
+hook gives uv, and the project's extras and dependency groups that the
+definition lists. The team policy holds the mypy definition of
+docs/add-a-tool.md.
 """
 
 import json
-import shlex
 
 import pytest
 from conftest import BUNDLED_TOOLS
@@ -21,22 +21,19 @@ from test_team_tools import consumer, upstream  # noqa: F401
 from test_uv_project import hooks, typed
 
 SOURCE = 'package = "mypy"\n'
-EXACT = ["uv", "run", "--locked", "--exact", "--all-packages"]
 WITH_MYPY = ["--with", f"mypy=={VERSION}", "--", "mypy"]
 
 
-def started(entry):
-    """Return the words of entry up to the program it starts."""
-    words = shlex.split(entry)
-    return words[: words.index("--") + 2]
+def started(hook):
+    """Return the args of hook up to the program it starts."""
+    args = hook["args"]
+    return args[: args.index("--") + 2]
 
 
 def test_pyright_runs_in_its_own_environment():
     locked, _ = consumer(load_bundled_policy(), ("python-types",))
-    assert started(hooks(locked)["pyright"]["entry"]) == [
-        "env",
-        "UV_PROJECT_ENVIRONMENT=.gateseal/environments/pyright",
-        *EXACT,
+    assert started(hooks(locked)["pyright"]) == [
+        "pyright",
         "--with",
         f"pyright[nodejs]=={BUNDLED_TOOLS['pyright'].pin}",
         "--",
@@ -81,10 +78,8 @@ def test_the_entry_installs_the_extras_and_groups_the_definition_names(
     components = json.loads((root / "policy.lock").read_bytes())["components"]
     assert components["mypy"] == {"versions": {VERSION: {"package": "mypy"}}}
     locked, compiled = consumer(load_policy_tree(root), ("python-types",))
-    assert started(hooks(locked)["mypy"]["entry"]) == [
-        "env",
-        "UV_PROJECT_ENVIRONMENT=.gateseal/environments/mypy",
-        *EXACT,
+    assert started(hooks(locked)["mypy"]) == [
+        "mypy",
         *options,
         *WITH_MYPY,
     ]

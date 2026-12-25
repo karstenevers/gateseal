@@ -16,8 +16,11 @@ configuration includes the agent's, so settings an administrator made there
 still apply.
 """
 
+import http.client
 import json
 import textwrap
+import urllib.error
+import urllib.request
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -86,6 +89,73 @@ class GateJob:
             "GATESEAL_REPOSITORY": json.dumps(self.repository),
             "GATESEAL_COMMIT": json.dumps(self.commit),
         }
+
+
+@dataclass(frozen=True)
+class Access:
+    """How a job writes to its own repository.
+
+    url is the repository that Git pushes to, and git_config authenticates
+    that push. author is the name and the email address of the job's commits.
+    base is the branch the job runs on, and repair is the next step when the
+    repository refuses the push.
+    """
+
+    url: str
+    git_config: Mapping[str, str]
+    author: tuple[str, str]
+    base: str
+    repair: str
+
+
+@dataclass(frozen=True)
+class PullRequest:
+    """A branch of the job's repository, offered to its base branch."""
+
+    branch: str
+    base: str
+    title: str
+    body: str
+
+
+@dataclass(frozen=True)
+class Follower:
+    """The scheduled job that offers each new policy release as a pull request.
+
+    path is the file it owns, and write renders that file. access reads how the
+    job writes to its repository from the job's environment. propose opens the
+    pull request, or updates the open one of its branch, and returns its URL.
+    """
+
+    path: str
+    write: Callable[[GateJob], bytes]
+    access: Callable[[Mapping[str, str]], Access]
+    propose: Callable[[PullRequest, Mapping[str, str]], str]
+
+
+TIMEOUT = 60  # pytestmut: skip[num.shift] -- any timeout near a minute serves
+"""Seconds one request to a provider's API may take."""
+
+
+def send(request: urllib.request.Request, host: str, next_step: str) -> object:
+    """Return the JSON answer to one request about the job's pull requests.
+
+    A refusal or a failed connection stops the job with pull_request_failed,
+    the host's answer and next_step.
+    """
+    try:
+        with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
+            return json.loads(response.read())
+    except urllib.error.HTTPError as exc:
+        detail = f"{exc.code} {exc.read().decode('utf-8', 'replace')}"
+    except (OSError, http.client.HTTPException, ValueError) as exc:
+        detail = str(exc)
+    raise GatesealError(
+        "pull_request_failed",
+        f"{host} did not accept the pull request: {detail}",
+        4,
+        next_step,
+    )
 
 
 def pick_downloads() -> str:

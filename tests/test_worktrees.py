@@ -83,8 +83,8 @@ def test_other_layouts_commit_with_the_launcher_of_their_git_directory(
     worktree, common = layout(origin, tmp_path.resolve())
     success(["git", "config", "user.name", "gateseal test"], worktree)
     success(["git", "config", "user.email", "gateseal@example.invalid"], worktree)
-    launcher = (common / "hooks" / "pre-commit").read_bytes()
-    assert launcher == (git_path(origin, "hooks/pre-commit")).read_bytes()
+    fetched = installed.cli(worktree, "fetch")
+    assert fetched["changed"] == [str(common / "hooks" / "pre-commit")]
     commit_hygiene(worktree)
     assert installed.cli(worktree, "status")["code"] == "healthy"
     if layout is bare_linked_worktree:

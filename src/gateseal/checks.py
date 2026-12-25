@@ -1,8 +1,8 @@
 """Run the selected checks with pre-commit: gateseal run and the gate.
 
-Both start the owned pre-commit that gateseal setup, or gateseal fetch in a
-CI job, installs, never one from the PATH, so a clone and CI run the same
-pre-commit. pre-commit gets the caller's environment, as it does at git commit.
+Both start the owned pre-commit, which they install first when it is missing,
+never one from the PATH, so a clone and CI run the same pre-commit. pre-commit
+gets the caller's environment, as it does at git commit.
 """
 
 import os
@@ -10,6 +10,7 @@ import re
 import subprocess
 from collections.abc import Iterable, Mapping
 from dataclasses import replace
+from pathlib import Path
 
 from gateseal import ci, fetch, lock, setup
 from gateseal.check_times import CheckTime, gate_time
@@ -18,10 +19,11 @@ from gateseal.compiler_release import CHECK_HOOK
 from gateseal.diagnostics import COLOR, Result
 from gateseal.environments import clean_environment
 from gateseal.hook_results import FINDING, hook_results
-from gateseal.managed_files import CONFIG
+from gateseal.managed_files import CONFIG, LOCK
 from gateseal.processes import Timed, execute, execute_timed, pre_commit_command
 from gateseal.tools import reports
 from gateseal.tools.model import (
+    GIT_DIR,
     HOOK_STAGES,
     RANGE,
     Hook,
@@ -67,7 +69,7 @@ def run(locked: lock.Locked) -> Result:
     environment["SKIP"] = ",".join(filter(None, (environment.get("SKIP"), CHECK_HOOK)))
     process = execute(
         pre_commit_command(
-            setup.require_pre_commit(),
+            setup.installed_pre_commit_python(),
             [*hook_run(Stage.RUN), "--all-files", "--color", "never"],
         ),
         locked.root,
@@ -133,11 +135,11 @@ def gate(
         if scope.files is None
         else ["--from-ref", scope.files[0], "--to-ref", scope.files[1]]
     )
-    python = setup.require_pre_commit()
     if scope.head is not None:
         ci.require_checked_out(worktree, scope.head)
+    python = setup.installed_pre_commit_python()
     fetch.fetch(locked, python)
-    env = dict(os.environ) | OFFLINE
+    env = dict(os.environ) | OFFLINE | _range_environment(scope.refs)
     clean = _diff(worktree, "--quiet").returncode == 0 if in_ci else None
     reports.clear(locked.root, locked.selection.hooks)
     pre_commit = execute_timed(
@@ -150,7 +152,7 @@ def gate(
     )
     process = pre_commit.process
     revisions = scope.history
-    scans = _scan_history(locked, revisions, env)
+    scans = _scan_history(locked, revisions, worktree.git_dir, env)
     duration, times, over = gate_time(
         pre_commit,
         _reported_hooks(locked),
@@ -182,6 +184,38 @@ def gate(
     return replace(result, notes=over, check_times=times)
 
 
+def shared_inputs(locked: lock.Locked) -> frozenset[str]:
+    """Return the files whose change can change what a check finds in any file.
+
+    These are the Lock, every file that gateseal generates from it, such as a
+    tool's configuration, and the start files of each selected tool. The
+    Lock records the Manifest's checksum, so a change to the Manifest changes
+    the Lock too.
+    """
+    start_files = (
+        path for tool in locked.selection.tools for path in tool.definition.start_files
+    )
+    return frozenset({LOCK, *locked.snapshot.outputs, *start_files})
+
+
+def _range_environment(refs: tuple[str, str] | None) -> dict[str, str]:
+    """Return the variables that give the hooks the range of refs.
+
+    pre-commit sets them itself from --from-ref and --to-ref. A gate that
+    checks every file passes neither, so the hooks that read the range get
+    it from here.
+    """
+    if refs is None:
+        return {}
+    base, head = refs
+    return {
+        "PRE_COMMIT_FROM_REF": base,
+        "PRE_COMMIT_ORIGIN": base,
+        "PRE_COMMIT_TO_REF": head,
+        "PRE_COMMIT_SOURCE": head,
+    }
+
+
 def _reported_hooks(locked: lock.Locked) -> tuple[Hook, ...]:
     """Return the selection's hooks and gateseal's install hook, which results
     report beside them wherever it ran."""
@@ -210,16 +244,26 @@ def _hook_entries(
 
 
 def _scan_history(
-    locked: lock.Locked, revisions: str | None, env: dict[str, str]
+    locked: lock.Locked, revisions: str | None, git_dir: Path, env: dict[str, str]
 ) -> list[tuple[Tool, Timed]]:
-    """Run and time each history scan of the selected tools on revisions, if any."""
+    """Run and time each history scan of the selected tools on revisions, if any.
+
+    Each GIT_DIR in a scan's arguments becomes git_dir, the worktree's own Git
+    directory.
+    """
     scans: list[tuple[Tool, Timed]] = []
     for tool in locked.selection.tools:
         history = tool.definition.history
         program = tool.program(OFFLINE)
         if revisions is not None and history is not None and program is not None:
             scanned = execute_timed(
-                [*program, *(a.replace(RANGE, revisions) for a in history)],
+                [
+                    *program,
+                    *(
+                        a.replace(RANGE, revisions).replace(GIT_DIR, str(git_dir))
+                        for a in history
+                    ),
+                ],
                 locked.root,
                 env,
             )

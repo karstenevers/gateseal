@@ -27,6 +27,7 @@ from gateseal.manifest import (
     GitSource,
     Manifest,
     Selection,
+    Source,
     parse_manifest,
     resolve,
     valid_reason,
@@ -37,6 +38,7 @@ from gateseal.tools.model import NAME, Tool
 from gateseal.validation import (
     canonical,
     decode_json,
+    gateseal_version_key,
     mapping,
     sha,
     version,
@@ -65,12 +67,14 @@ class Request:
     policy holds the --policy flags, when any is given. components maps each
     named component to its exact target, or to None for the policy's pin.
     reason and review_by fill each Version Exception a target needs.
+    newest_policy asks for the newest release of the selected Git policy.
     """
 
     policy: lock.PolicyRequest | None
     components: Mapping[str, str | None]
     reason: str | None
     review_by: date | None
+    newest_policy: bool = False
 
 
 def components(arguments: list[str]) -> dict[str, str | None]:
@@ -259,9 +263,45 @@ def _require_reviewed(manifest: Manifest, policy: Policy, step: str) -> None:
         )
 
 
+def _newest(
+    request: Request, current: Source, git: str, preparation: Path
+) -> tuple[Request, tuple[Note, ...]]:
+    """Return request with --newest-policy as the release it selects, and a note.
+
+    The newest release is the one sources.newest_release picks among the
+    policy repository's tags. A repository already on it keeps its pinned
+    commit, whatever its tag names now. A bundled policy has no releases of
+    its own.
+    """
+    if not request.newest_policy:
+        return request, ()
+    if request.policy is not None:
+        raise GatesealError(
+            "invalid_invocation",
+            "--newest-policy follows the policy that gateseal.toml selects, so it "
+            "takes no other --policy flag.",
+        )
+    if isinstance(current, BundledSource):
+        bundled = "The bundled policy moves with gateseal, so it has no newer release."
+        return request, (Note("info", "policy_release", bundled),)
+    with sources.remote(git, preparation, current.repository) as origin:
+        tags = origin.tags()
+    tag = sources.newest_release(current.tag, tags)
+    if tag is None:
+        unnumbered = (
+            f"The policy tag {current.tag} has no version number, so no tag is "
+            "its newer release. Select a numbered release with --policy-tag."
+        )
+        return request, (Note("info", "policy_release", unnumbered),)
+    if tag == current.tag:
+        return request, ()
+    return replace(request, policy=lock.PolicyRequest(commit=tags[tag], tag=tag)), ()
+
+
 def _plan(current: lock.Locked, request: Request, git: str, preparation: Path) -> Plan:
     """Plan policy and component targets with this gateseal's pin."""
     old = parse_manifest(current.snapshot.manifest)
+    request, followed = _newest(request, current.source, git, preparation)
     source = (
         request.policy.target(current.source, git, preparation)
         if request.policy
@@ -277,7 +317,12 @@ def _plan(current: lock.Locked, request: Request, git: str, preparation: Path) -
         moved = None if source == current.source else source
         manifest = manifest_toml.edited(manifest, moved, changes)
     return _compiled(
-        current.root, manifest, policy, current.pin, checks, preserved=preserved
+        current.root,
+        manifest,
+        policy,
+        current.pin,
+        (*followed, *checks),
+        preserved=preserved,
     )
 
 
@@ -348,6 +393,7 @@ def _plan_move(
             next_step=RESTORE,
         )
     current = parse_manifest(manifest).source
+    request, followed = _newest(request, current, git, preparation)
     if request.policy is not None:
         source = request.policy.target(current, git, preparation)
     else:
@@ -375,7 +421,7 @@ def _plan_move(
         manifest,
         policy,
         lock.release_pin(git, preparation),
-        checks,
+        (*followed, *checks),
         resolve_step=f"First move each such component to the pin of the policy "
         f"that {LOCK} selects, with the gateseal it pins: uvx gateseal@{pinned} "
         "upgrade COMPONENT=VERSION. Then run this upgrade again.",
@@ -426,7 +472,9 @@ def _state(before: str, after: str) -> str:
         return "unchanged"
     try:
         # pytestmut: off[num.shift] -- only the first word is read
-        old, new = (version_key(value.split(" ", 1)[0]) for value in (before, after))
+        old, new = (
+            gateseal_version_key(value.split(" ", 1)[0]) for value in (before, after)
+        )
         # pytestmut: on
     except GatesealError:
         return "change"
@@ -561,8 +609,8 @@ def _result(before: dict[str, object], plan: Plan, written: tuple[str, ...]) -> 
     steps: list[str] = []
     if lock.ledger_pin(before) != lock.ledger_pin(after):
         steps.append(
-            f"Have each developer run uvx gateseal@{__version__} setup, so git "
-            f"commit runs pre-commit {PRE_COMMIT}."
+            f"Have each developer run uvx gateseal@{__version__} fetch, so git "
+            f"commit runs pre-commit {PRE_COMMIT} or newer."
         )
     if written:
         steps.append("Review git diff, then stage and commit the changed files.")

@@ -1,8 +1,8 @@
 """gateseal status reports five checks and warns about settings that skip them.
 
-The pre-commit that gateseal setup installs needs a download, so a stand-in
-answers for it. The clone, its launcher, the Lock and the mise on the PATH are
-real files, and mise is a shell script that prints a version.
+The pre-commit that gateseal installs needs a download, so a stand-in answers
+for it. The clone, its launcher, the Lock and the mise on the PATH are
+real files, and mise is a program that prints a version.
 """
 
 import contextlib
@@ -10,31 +10,41 @@ import io
 import json
 import os
 import shutil
+from types import SimpleNamespace
 
 import pytest
-from conftest import git_path
+from conftest import MODE_BITS, ON_WINDOWS, SYSTEM_PATH, git_path
 from gateseal import health, lock, setup
 from gateseal.cli import main
 from gateseal.worktree import locate_worktree
 from installation import success
-from stand_ins import configure, executable
+from stand_ins import configure, executable, program
 
-PYTHON = "/owned/pre-commit/bin/python"
 LAUNCHER = "#!/bin/sh\nexit 0\n"
-REFRESH = ["gateseal setup --refresh"]
+FETCH = ["gateseal fetch"]
+MISSING = "The owned pre-commit is missing."
 INSTALL_MISE = ["Install mise 2026.10.19 or later."]
 
 
 @pytest.fixture
-def machine(tmp_path, monkeypatch):
-    """A machine where gateseal setup ran; returns the folder of its PATH's mise."""
+def owned(monkeypatch):
+    """The owned pre-commit as status sees it: what keeps it from serving, if
+    anything, and the commit launcher that it writes."""
+    found = SimpleNamespace(problem=None, launcher=LAUNCHER)
+    monkeypatch.setattr(setup, "pre_commit_problem", lambda: found.problem)
+    monkeypatch.setattr(setup, "commit_launcher", lambda: found.launcher.encode())
+    return found
+
+
+@pytest.fixture
+def machine(tmp_path, monkeypatch, owned):
+    """A machine with the owned pre-commit; returns the folder of its PATH's mise."""
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
-    executable(setup.Layout(setup.data_root()).launcher, LAUNCHER)
-    monkeypatch.setattr(setup, "require_pre_commit", lambda: PYTHON)
     shims = tmp_path / "shims"
     shims.mkdir()
-    (shims / "git").symlink_to(shutil.which("git"))
-    monkeypatch.setenv("PATH", os.pathsep.join([str(shims), "/usr/bin", "/bin"]))
+    if not ON_WINDOWS:
+        (shims / "git").symlink_to(shutil.which("git"))
+    monkeypatch.setenv("PATH", os.pathsep.join([str(shims), *SYSTEM_PATH]))
     for name in health.AUTO_INSTALL:
         monkeypatch.delenv(name, raising=False)
     return shims
@@ -57,7 +67,7 @@ def hygiene(machine, tmp_path):
 
 @pytest.fixture
 def secrets(machine, tmp_path):
-    executable(machine / "mise", "#!/bin/sh\necho 2026.10.19 linux-x64\n")
+    program(machine / "mise", 'say("2026.10.19 linux-x64")\n')
     return clone(tmp_path, "hygiene", "secrets")
 
 
@@ -87,7 +97,7 @@ def test_a_set_up_clone_is_healthy(hygiene):
     assert check(result, "pre-commit") == (
         "info",
         "passed",
-        f"The pre-commit of {PYTHON} starts.",
+        f"The pre-commit of {setup.Layout(setup.data_root()).python} starts.",
     )
     assert check(result, "launcher") == (
         "info",
@@ -118,8 +128,12 @@ def lock_out(hook):
     ("change", "problem"),
     [
         (remove, "is missing, so git commit runs no hook."),
-        (replace, "is not the commit launcher that gateseal setup installs."),
-        (lock_out, "is not executable, so git commit skips it."),
+        (replace, "is not the commit launcher that gateseal installs."),
+        pytest.param(
+            lock_out,
+            "is not executable, so git commit skips it.",
+            marks=MODE_BITS,
+        ),
     ],
 )
 def test_a_launcher_that_git_would_not_run_fails_its_check(hygiene, change, problem):
@@ -129,16 +143,19 @@ def test_a_launcher_that_git_would_not_run_fails_its_check(hygiene, change, prob
     assert (code, result["code"]) == (3, "unhealthy")
     assert result["diagnostics"][0]["message"] == "1 of 5 checks failed."
     assert check(result, "launcher") == ("error", "failed", f"{hook} {problem}")
-    assert result["next_steps"] == REFRESH
+    assert result["next_steps"] == FETCH
 
 
-def test_a_clone_is_unhealthy_before_setup_wrote_its_launcher(hygiene):
-    setup.Layout(setup.data_root()).launcher.unlink()
+def test_a_clone_is_unhealthy_while_pre_commit_is_missing(hygiene, owned):
+    owned.problem = MISSING
     hook = git_path(hygiene, "hooks/pre-commit")
-    _, result = gateseal(hygiene, "status")
+    code, result = gateseal(hygiene, "status")
+    assert (code, result["diagnostics"][0]["message"]) == (3, "2 of 5 checks failed.")
+    assert check(result, "pre-commit") == ("error", "failed", MISSING)
     assert check(result, "launcher")[2] == (
-        f"{hook} is not the commit launcher that gateseal setup installs."
+        f"{hook} is not the commit launcher that gateseal installs."
     )
+    assert result["next_steps"] == FETCH
 
 
 def test_mise_passes_for_a_release_binary(secrets, machine):
@@ -147,7 +164,8 @@ def test_mise_passes_for_a_release_binary(secrets, machine):
     assert check(result, "mise") == (
         "info",
         "passed",
-        f"{machine / 'mise'} is mise 2026.10.19 or later.",
+        # Windows finds the stand-in by a name with its extension.
+        f"{shutil.which('mise', path=machine)} is mise 2026.10.19 or later.",
     )
 
 
@@ -159,19 +177,20 @@ NEED = (
 @pytest.mark.parametrize(
     ("mise", "message"),
     [
-        ("#!/bin/sh\necho 2026.10.18 linux-x64\n", f"{NEED} an older one is on PATH."),
+        ('say("2026.10.18 linux-x64")\n', f"{NEED} an older one is on PATH."),
         (None, f"{NEED} none is on PATH."),
         (
-            "#!/bin/sh\necho broken >&2\nexit 1\n",
+            'warn("broken")\nsys.exit(1)\n',
             "The mise on PATH did not report its version: broken",
         ),
     ],
     ids=["old", "missing", "broken"],
 )
 def test_an_old_missing_or_broken_mise_fails_its_check(secrets, machine, mise, message):
-    (machine / "mise").unlink()
+    for found in machine.glob("mise*"):
+        found.unlink()
     if mise:
-        executable(machine / "mise", mise)
+        program(machine / "mise", mise)
     code, result = gateseal(secrets, "status")
     assert (code, result["code"]) == (3, "unhealthy")
     assert check(result, "mise") == ("error", "failed", message)
@@ -181,7 +200,8 @@ def test_an_old_missing_or_broken_mise_fails_its_check(secrets, machine, mise, m
 def test_mise_is_not_checked_while_the_lock_does_not_load(
     secrets, machine, monkeypatch
 ):
-    (machine / "mise").unlink()
+    for found in machine.glob("mise*"):
+        found.unlink()
     monkeypatch.setenv("MISE_AUTO_INSTALL", "0")
     (secrets / "gateseal.lock").unlink()
     code, result = gateseal(secrets, "status")
@@ -226,7 +246,7 @@ def test_status_warns_when_mise_would_not_install(secrets, monkeypatch, values, 
 def test_status_names_both_effects_for_a_release_binary_and_a_tool_on_node(
     machine, tmp_path, monkeypatch
 ):
-    executable(machine / "mise", "#!/bin/sh\necho 2026.10.19 linux-x64\n")
+    program(machine / "mise", 'say("2026.10.19 linux-x64")\n')
     root = clone(tmp_path, "hygiene", "secrets", "typescript")
     monkeypatch.setenv("MISE_AUTO_INSTALL", "0")
     [warning] = warnings(gateseal(root, "status")[1])
@@ -253,7 +273,7 @@ def test_status_does_not_warn_without_a_release_binary(hygiene, monkeypatch):
     assert (code, warnings(result)) == (0, [])
 
 
-# The launcher that setup wrote names its hook type in the tests below, as
+# The launcher that pre-commit writes names its hook type in the tests below, as
 # pre-commit's does, so a commit launcher in the push launcher's place is found.
 COMMIT = "#!/bin/sh\nexec pre-commit hook-impl --hook-type=pre-commit\n"
 PUSH = "#!/bin/sh\nexec pre-commit hook-impl --hook-type=pre-push\n"
@@ -264,9 +284,9 @@ SLOW = (
 
 
 @pytest.fixture
-def pushing(machine, tmp_path):
+def pushing(machine, owned, tmp_path):
     """A clone with a push hook and both launchers; returns it and its push hook."""
-    executable(setup.Layout(setup.data_root()).launcher, COMMIT)
+    owned.launcher = COMMIT
     root = clone(tmp_path, "hygiene")
     executable(root / "slow-tests.sh")
     with (root / "gateseal.toml").open("a") as manifest:
@@ -300,9 +320,13 @@ def take_the_commit_launcher(hook):
         (remove, "is missing, so git push runs no hook."),
         (
             take_the_commit_launcher,
-            "is not the push launcher that gateseal setup installs.",
+            "is not the push launcher that gateseal installs.",
         ),
-        (lock_out, "is not executable, so git push skips it."),
+        pytest.param(
+            lock_out,
+            "is not executable, so git push skips it.",
+            marks=MODE_BITS,
+        ),
     ],
 )
 def test_a_push_launcher_that_git_would_not_run_fails_its_check(
@@ -315,59 +339,31 @@ def test_a_push_launcher_that_git_would_not_run_fails_its_check(
     assert result["diagnostics"][0]["message"] == "1 of 5 checks failed."
     assert check(result, "launcher")[1] == "passed"
     assert check(result, "push-launcher") == ("error", "failed", f"{hook} {problem}")
-    assert result["next_steps"] == REFRESH
+    assert result["next_steps"] == FETCH
 
 
-def test_a_push_launcher_is_unknown_before_setup_wrote_its_launcher(pushing):
+def test_a_push_launcher_is_unknown_while_pre_commit_is_missing(pushing, owned):
     root, hook = pushing
-    setup.Layout(setup.data_root()).launcher.unlink()
+    owned.problem = MISSING
     assert check(gateseal(root, "status")[1], "push-launcher")[2] == (
-        f"{hook} is not the push launcher that gateseal setup installs."
+        f"{hook} is not the push launcher that gateseal installs."
     )
 
 
-def test_no_push_launcher_is_needed_without_a_push_hook(machine, tmp_path):
-    """Another tool's push hook, such as Git LFS's, is then no concern."""
+@pytest.mark.parametrize(
+    "hook", ["#!/bin/sh\ngit lfs pre-push\n", PUSH], ids=["git lfs", "launcher"]
+)
+def test_no_push_launcher_is_needed_without_a_push_hook(machine, tmp_path, hook):
+    """Another tool's push hook, such as Git LFS's, is then no concern, and nor
+    is a push launcher that another branch asked for."""
     root = clone(tmp_path, "hygiene")
-    executable(git_path(root, "hooks/pre-push"), "#!/bin/sh\ngit lfs pre-push\n")
+    executable(git_path(root, "hooks/pre-push"), hook)
     code, result = gateseal(root, "status")
     assert (code, result["code"]) == (0, "healthy")
     assert check(result, "push-launcher") == (
         "info",
         "skipped",
         "No selected hook runs at a push.",
-    )
-
-
-def test_a_push_launcher_that_runs_no_check_is_reported(machine, tmp_path):
-    """It keeps Git LFS from writing its push hook, and no check guards the push."""
-    executable(setup.Layout(setup.data_root()).launcher, COMMIT)
-    root = clone(tmp_path, "hygiene")
-    executable(git_path(root, "hooks/pre-commit"), COMMIT)
-    hook = executable(git_path(root, "hooks/pre-push"), PUSH)
-    code, result = gateseal(root, "status")
-    assert (code, result["code"]) == (0, "healthy")
-    assert check(result, "push-launcher") == (
-        "info",
-        "skipped",
-        f"No selected hook runs at a push, so the push launcher {hook} runs no "
-        "check. gateseal setup --refresh removes it, so that Git LFS can write "
-        "its push hook.",
-    )
-    identity = ["-c", "user.name=gateseal test", "-c", "user.email=t@x.invalid"]
-    commit = ["commit", "--quiet", "--no-verify", "-m", "Configure"]
-    success(["git", *identity, *commit], root)
-    success(["git", "worktree", "add", "--quiet", tmp_path / "linked"], root)
-    (tmp_path / "linked" / ".pre-commit-config.yaml").write_text(
-        '{"default_install_hook_types": ["pre-commit", "pre-push"], "repos": []}'
-    )
-    assert check(gateseal(root, "status")[1], "push-launcher")[2] == (
-        "No selected hook runs at a push."
-    )
-    (tmp_path / "linked" / ".pre-commit-config.yaml").unlink()
-    setup.Layout(setup.data_root()).launcher.unlink()
-    assert check(gateseal(root, "status")[1], "push-launcher")[2] == (
-        "No selected hook runs at a push."
     )
 
 
@@ -398,6 +394,7 @@ def test_status_warns_that_a_hooks_path_skips_the_commit_launcher(hygiene):
     )
 
 
+@pytest.mark.skipif(ON_WINDOWS, reason="Windows file names are Unicode.")
 def test_status_names_a_hooks_path_that_is_not_utf_8(hygiene):
     success(["git", "config", "core.hooksPath", os.fsdecode(b"hooks-\xff")], hygiene)
     code, result = gateseal(hygiene, "status")

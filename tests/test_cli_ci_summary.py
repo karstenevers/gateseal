@@ -140,25 +140,25 @@ def test_json_output_in_ci_is_one_json_document(clone, monkeypatch, tmp_path):
 
 
 @pytest.mark.parametrize(
-    "env,variable,command,problem",
+    "env,variable,command,summary",
     [
         (
             GITHUB,
             "GITHUB_STEP_SUMMARY",
             "::warning title=gateseal::",
-            "[Errno 21] Is a directory: '{}'",
+            ".",
         ),
         (
             AZURE,
             "AGENT_TEMPDIRECTORY",
             "##vso[task.logissue type=warning]",
-            "[Errno 20] Not a directory: '{}/gateseal-summary.md'",
+            "gateseal-summary.md",
         ),
     ],
     ids=["github", "azure"],
 )
 def test_a_summary_that_cannot_be_written_warns_and_keeps_the_exit_code(
-    clone, monkeypatch, tmp_path, env, variable, command, problem
+    clone, monkeypatch, tmp_path, env, variable, command, summary
 ):
     blocked = tmp_path / TOKEN
     if variable == "GITHUB_STEP_SUMMARY":
@@ -169,7 +169,9 @@ def test_a_summary_that_cannot_be_written_warns_and_keeps_the_exit_code(
     clone.answer(EOF_FAILED, 1)
     code, shown = gateseal(clone.root, "gate")
     assert code == 1
-    redacted = problem.format(tmp_path / "[redacted]")
+    with pytest.raises(OSError) as problem:
+        (blocked / summary).open("a")
+    redacted = str(problem.value).replace(TOKEN, "[redacted]")
     assert shown.splitlines()[-1] == (
         f"{command}gateseal could not write the run summary: {redacted}"
     )

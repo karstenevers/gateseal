@@ -106,9 +106,8 @@ def test_a_repository_path_never_names_the_failed_command(
     capsys, tmp_path, monkeypatch, command
 ):
     monkeypatch.chdir(tmp_path)
-    refresh = ["--refresh"] if command == "setup" else []
     for value in ("policy", *COMMANDS):
-        code, result = gateseal(capsys, "--json", "--repo", value, command, *refresh)
+        code, result = gateseal(capsys, "--json", "--repo", value, command)
         assert (code, result["command"], result["code"]) == (
             2,
             command,
@@ -270,7 +269,8 @@ def test_a_filesystem_failure_exits_4(capsys, tmp_path):
         "policy init",
         "filesystem_error",
     )
-    assert str(occupied / "policy") in result["diagnostics"][0]["message"]
+    # The message quotes the path as an OSError does, up to its last part.
+    assert repr(str(occupied))[:-1] in result["diagnostics"][0]["message"]
     assert result["next_steps"] == [NEXT_STEPS["filesystem_error"]]
 
 

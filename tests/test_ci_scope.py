@@ -19,6 +19,7 @@ def repository(tmp_path):
 
 
 def commit(root, name):
+    (root / name).parent.mkdir(parents=True, exist_ok=True)
     (root / name).write_text(name + "\n")
     success(["git", "add", name], root)
     success(["git", "commit", "--quiet", "-m", name], root)
@@ -203,3 +204,53 @@ def test_a_partial_clone_fetches_no_missing_commit(repository, tmp_path):
     assert failure.code == "unknown_revision"
     lacks = ["git", "-c", "fetch.negotiationAlgorithm=noop", "cat-file", "-e", later]
     assert process(lacks, clone, {**os.environ, "GIT_NO_LAZY_FETCH": "1"}).returncode
+
+
+SHARED = {"gateseal.lock", ".gateseal/ruff.toml", "uv.lock"}
+
+
+@pytest.mark.parametrize("name", sorted(SHARED))
+def test_a_change_to_a_shared_input_checks_every_file(repository, name):
+    base = commit(repository, "a")
+    commit(repository, "b")
+    head = commit(repository, name)
+    worktree = locate_worktree(repository)
+    for revisions in (ci.Change(base, head), ci.Push(base, head)):
+        scope = ci.plan(worktree, revisions, SHARED)
+        assert scope is not None
+        assert (scope.files, scope.refs) == (None, (base, head))
+        assert (scope.history, scope.head) == (f"{base}..{head}", head)
+        assert f"because {name} changed" in scope.reason
+
+
+def test_a_merge_that_deletes_a_shared_input_checks_every_file(repository):
+    commit(repository, "gateseal.lock")
+    base = commit(repository, "a")
+    success(["git", "switch", "--quiet", "-c", "topic"], repository)
+    success(["git", "rm", "--quiet", "gateseal.lock"], repository)
+    success(["git", "commit", "--quiet", "-m", "Remove the Lock"], repository)
+    success(["git", "switch", "--quiet", "main"], repository)
+    success(["git", "merge", "--quiet", "--no-ff", "-m", "Merge", "topic"], repository)
+    merge = success(["git", "rev-parse", "HEAD"], repository).stdout.strip()
+    scope = ci.plan(locate_worktree(repository), ci.Merge(merge), SHARED)
+    assert scope is not None
+    assert scope.files is None
+    assert scope.history == f"{base}..{merge}"
+    assert scope.refs is not None and scope.refs[1] == merge
+
+
+def test_a_change_to_other_files_checks_only_them(repository):
+    base = commit(repository, "gateseal.lock")
+    head = commit(repository, "b")
+    scope = ci.plan(locate_worktree(repository), ci.Change(base, head), SHARED)
+    assert scope is not None
+    assert (scope.files, scope.refs) == ((base, head), None)
+
+
+def test_a_file_named_like_a_commit_does_not_stop_the_plan(repository):
+    base = commit(repository, "a")
+    head = commit(repository, "b")
+    (repository / head).write_text("named like the head\n")
+    scope = ci.plan(locate_worktree(repository), ci.Change(base, head), SHARED)
+    assert scope is not None
+    assert scope.files == (base, head)

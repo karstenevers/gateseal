@@ -4,12 +4,12 @@ store with the downloads of gateseal fetch, and CI keeps that store between
 runs.
 """
 
-import fcntl
 import os
 from pathlib import Path
 
 from gateseal import fetch
 from gateseal.diagnostics import GatesealError
+from gateseal.directory_locks import exclusive
 
 STORE = "mise-downloads"
 
@@ -37,8 +37,7 @@ def fill(tools, scratch):
         "MISE_SYSTEM_DATA_DIR": str(scratch / "system"),
     }
     store = (Path(env["MISE_CACHE_DIR"]) / LINK).resolve()
-    with open(store.with_name(store.name + ".lock"), "w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    with exclusive(store, wait=True):
         try:
             fetch.download(fetch.release_downloads(tools), scratch, env)
         except GatesealError as failed:

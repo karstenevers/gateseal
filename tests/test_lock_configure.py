@@ -10,7 +10,7 @@ import json
 import stat
 
 import pytest
-from conftest import PIN, named_flags
+from conftest import MODE_BITS, ON_WINDOWS, PIN, named_flags
 from gateseal import __version__, lock
 from gateseal.diagnostics import GatesealError
 from gateseal.policy import load_bundled_policy
@@ -114,8 +114,9 @@ def test_configure_writes_the_manifest_lock_and_outputs(tmp_path):
         'schema = 1\ncapabilities = ["hygiene", "python"]\n\n[policy]\n'
         f'source = "bundled"\nrelease = "{POLICY.release}"\n'
     )
-    for name in changed:
-        assert stat.S_IMODE((root / name).stat().st_mode) == 0o644, name
+    if not ON_WINDOWS:  # Windows keeps no mode bits.
+        for name in changed:
+            assert stat.S_IMODE((root / name).stat().st_mode) == 0o644, name
     document = json.loads(files[LOCK])
     assert (document["schema"], document["gateseal"]) == (2, PIN.document())
     assert document["manifest_sha256"] == sha(files[MANIFEST])
@@ -284,6 +285,7 @@ def test_a_lock_that_holds_only_the_ledger_pin_is_rewritten(tmp_path):
     assert (root / LOCK).read_bytes() == complete
 
 
+@MODE_BITS
 def test_an_executable_manifest_is_refused(tmp_path):
     root = configured(tmp_path)
     (root / MANIFEST).chmod(0o755)

@@ -3,6 +3,7 @@
 import stat
 
 import pytest
+from conftest import MODE_BITS
 from gateseal import sources
 from gateseal.diagnostics import GatesealError
 from gateseal.manifest import GitSource
@@ -23,6 +24,7 @@ def mode(path):
     return stat.S_IMODE(path.stat().st_mode)
 
 
+@MODE_BITS
 def test_a_stored_release_reads_back_only_for_its_source_and_digest(preparation):
     assert sources.stored_any(preparation, SOURCE) is None
     sources.store(preparation, SOURCE, POLICY)
@@ -65,6 +67,7 @@ def test_a_changed_release_is_damaged_preparation(preparation):
     assert error.next_step == "gateseal check"
 
 
+@MODE_BITS
 def test_an_executable_release_is_refused(preparation):
     _, error = damaged(preparation, lambda path: path.chmod(0o755))
     assert error.code == "file_mode_mismatch"

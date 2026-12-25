@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
-from conftest import BUNDLED_TOOLS, on_machine
+from conftest import BUNDLED_TOOLS, native, on_machine
 from installation import process, success
 
 pytestmark = pytest.mark.integration
@@ -92,6 +92,18 @@ def test_shipping():
     assert shipping(10001, False, False) == 0
 """
 FAILING = TEST_PRICING.replace("== 350", "== 351")
+PRICES = "250\n100\n350\n"
+"""Data that a test reads: prices, then their total."""
+TEST_PRICES = """\
+from pathlib import Path
+
+from shop.pricing import total
+
+
+def test_prices():
+    *cents, cents_total = Path(__file__).with_name("prices.csv").read_text().split()
+    assert total([int(each) for each in cents]) == int(cents_total)
+"""
 HOOKS = (
     "clear coverage data",
     "tests with coverage",
@@ -190,7 +202,6 @@ def module_shop(installed, tmp_path_factory):
         success(["uv", "lock"], shop.clone, installed.environment)
         flags = [option for name in CAPABILITIES for option in ("--capability", name)]
         installed.cli(shop.clone, "configure", *flags)
-        installed.cli(shop.clone, "setup", "--refresh")
         shop.git("add", "-A")
         shop.git("commit", "--quiet", "-m", "Adopt the test checks")
         code, shown = shop.push()
@@ -250,10 +261,22 @@ def test_the_adoption_writes_the_ignore_file_and_check_names_the_report(
     status = installed.cli(module_shop.clone, "status")
     assert NOTE in [d["message"] for d in status["diagnostics"]]
     coverage = BUNDLED_TOOLS["coverage"].pin
-    assert (
-        f"--with coverage=={coverage} -- coverage run --branch"
-        in (module_shop.clone / ".pre-commit-config.yaml").read_text()
-    )
+    config = json.loads((module_shop.clone / ".pre-commit-config.yaml").read_text())
+    [args] = [
+        hook["args"]
+        for repository in config["repos"]
+        for hook in repository["hooks"]
+        if hook.get("alias") == "coverage-run"
+    ]
+    start = args.index("--with")
+    assert args[start : start + 6] == [
+        "--with",
+        f"coverage=={coverage}",
+        "--",
+        "coverage",
+        "run",
+        "--branch",
+    ]
 
 
 def test_a_push_runs_the_tests_once_before_the_hooks_that_read_their_report(
@@ -300,7 +323,7 @@ def test_a_push_reports_the_coverage_of_its_own_test_run_alone(shop):
     code, shown = shop.push()
     assert code == 0, shown
     report = json.loads((shop.clone / ".gateseal/reports/coverage.json").read_text())
-    assert report["files"]["src/shop/pricing.py"]["missing_lines"] == [5]
+    assert report["files"][native("src/shop/pricing.py")]["missing_lines"] == [5]
 
 
 def test_a_failing_test_stops_the_push_and_the_gate_naming_it(installed, shop):
@@ -359,9 +382,38 @@ def test_a_new_branch_mutates_only_the_lines_it_adds(shop):
     assert status("mutation tests", shown) == "Passed"
 
 
-def test_neither_check_starts_at_a_commit_in_run_or_without_a_python_file(
-    installed, shop
-):
+def test_a_change_to_a_file_that_the_tests_read_runs_them_once(installed, shop):
+    shop.commit({"tests/prices.csv": PRICES, "tests/test_prices.py": TEST_PRICES})
+    code, shown = shop.push()
+    assert code == 0, shown
+    base = shop.git("rev-parse", "HEAD").strip()
+    head = shop.commit({"tests/prices.csv": PRICES.replace("350", "351")})
+    code, shown = shop.push()
+    assert code == 1, shown
+    assert status("tests with coverage", shown) == "Failed", shown
+    assert "FAILED tests/test_prices.py::test_prices" in shown
+    assert [status(name, shown) for name in HOOKS[3:]] == ["Skipped"] * 2, shown
+    result, hooks = gate(installed, shop, base, head, 1)
+    assert hooks["coverage-run"] == "failed"
+    assert "FAILED tests/test_prices.py::test_prices" in details(result)
+    shop.git("checkout", "--quiet", "main")
+    both = shop.commit(
+        {
+            "tests/prices.csv": "250\n100\n50\n400\n",
+            "src/shop/pricing.py": shop.appended("src/shop/pricing.py", DISCOUNT),
+            "tests/test_discount.py": TEST_DISCOUNT,
+        }
+    )
+    code, shown = shop.push()
+    assert code == 0, shown
+    assert [status(name, shown) for name in HOOKS] == ["Passed"] * len(HOOKS), shown
+    assert shown.count("tests with coverage") == 1
+    result, _ = gate(installed, shop, base, both, 0)
+    ran = [d["hook"] for d in result["diagnostics"] if d["category"] == "hook"]
+    assert ran.count("coverage-run") == 1
+
+
+def test_no_check_starts_at_a_commit_or_in_run(installed, shop):
     committed = process(
         ["git", "commit", "--allow-empty", "-m", "Empty"],
         shop.clone,
@@ -378,10 +430,6 @@ def test_neither_check_starts_at_a_commit_in_run_or_without_a_python_file(
         "crap-score-python",
         "pytestmut",
     }
-    shop.commit({"README.md": "The shop.\n"})
-    code, shown = shop.push()
-    assert code == 0, shown
-    assert [status(name, shown) for name in HOOKS] == ["Skipped"] * len(HOOKS), shown
 
 
 def test_a_function_over_the_crap_limit_fails_until_it_is_tested(installed, shop):
@@ -418,3 +466,26 @@ def test_a_change_that_adds_a_baseline_entry_fails(shop):
         "src/shop/pricing.py shipping: a change may not add an entry to "
         ".crap-baseline.toml." in shown
     )
+
+
+def test_a_change_to_a_start_file_alone_checks_every_file_in_the_gate(installed, shop):
+    base = shop.git("rev-parse", "HEAD").strip()
+    edited = shop.appended("pyproject.toml", "# The shop's settings.\n")
+    head = shop.commit({"pyproject.toml": edited})
+    result, hooks = gate(installed, shop, base, head, 0)
+    assert "because pyproject.toml changed" in details(result)
+    assert hooks["coverage-run"] == hooks["crap-score-python"] == "passed", hooks
+
+
+def test_a_widened_gate_still_mutates_the_lines_of_its_range(installed, shop):
+    base = shop.git("rev-parse", "HEAD").strip()
+    head = shop.commit(
+        {
+            "pyproject.toml": shop.appended("pyproject.toml", "# Settings.\n"),
+            "src/shop/pricing.py": shop.appended("src/shop/pricing.py", DISCOUNT),
+        }
+    )
+    result, hooks = gate(installed, shop, base, head, 1)
+    assert "because pyproject.toml changed" in details(result)
+    assert hooks["pytestmut"] == "failed", hooks
+    assert f"scope: lines changed against {base}" in details(result)

@@ -21,9 +21,11 @@ the [vision's principles](VISION.md#principles) say. A change that makes
 gateseal do one of those itself is declined.
 
 There is one exception. gateseal's own hook `gateseal-npm-tool` starts each
-tool from npm on the pinned Node. So the hook's entry in
+tool from npm on the pinned Node, and `gateseal-uv-tool` starts each tool of
+the uv project in its own environment. So each hook's entry in
 `.pre-commit-config.yaml` is one short line, and it runs the same on every
-platform. pre-commit still runs the hook, and mise still installs Node.
+platform. pre-commit still runs the hook, mise still installs Node, and uv
+still installs the project's packages.
 
 For anything bigger than a fix, open an issue first, so the design is agreed
 before the code is written.

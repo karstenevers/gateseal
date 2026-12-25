@@ -8,6 +8,7 @@ nodejs.org serves the release files from a dictionary.
 import json
 
 import pytest
+from conftest import NODE_ON_WINDOWS
 from gateseal import authoring, upgrade
 from gateseal.policy import load_policy_tree
 from gateseal.tools.mise import mise_request
@@ -24,6 +25,7 @@ from gateseal.tools.node import (
 from gateseal.tools.release_binary import checked_programs
 from gateseal.validation import canonical
 from node_policy import (
+    ARCHIVES,
     ARM,
     DIST,
     LINUX,
@@ -31,6 +33,7 @@ from node_policy import (
     SHASUMS,
     TABLE,
     VERSION,
+    WINDOWS,
     Releases,
     docs,
     lockfile,
@@ -47,7 +50,7 @@ from test_team_tools import POLICY, consumer, hook_tool, team, upstream  # noqa:
 def test_policy_lock_checks_each_archive_against_the_checksum_file():
     served = Releases(node_files())
     assert lock_node(VERSION, None, served) == node_record()
-    assert served.downloaded == [SHASUMS, DIST + ARM, DIST + LINUX, DIST + MACOS]
+    assert served.downloaded == [SHASUMS, *ARCHIVES]
 
 
 def test_a_recorded_archive_is_kept_without_a_download():
@@ -59,7 +62,7 @@ def test_a_recorded_archive_is_kept_without_a_download():
 def test_a_record_of_another_node_is_dropped():
     served = Releases(node_files())
     assert lock_node(VERSION, node_record("24.22.2"), served) == node_record()
-    assert served.downloaded == [SHASUMS, DIST + ARM, DIST + LINUX, DIST + MACOS]
+    assert served.downloaded == [SHASUMS, *ARCHIVES]
 
 
 def test_a_recorded_platform_that_gateseal_does_not_prepare_is_dropped():
@@ -155,7 +158,9 @@ def test_a_record_reads_back_as_the_node_that_starts_programs():
         f"platforms_linux_x64_url={DIST}{LINUX},platforms_linux_x64_checksum="
         f"sha256:{record['linux-x64']['sha256']},platforms_macos_arm64_url="
         f"{DIST}{MACOS},platforms_macos_arm64_checksum="
-        f"sha256:{record['macos-arm64']['sha256']}]@{VERSION}"
+        f"sha256:{record['macos-arm64']['sha256']},platforms_windows_x64_url="
+        f"{DIST}{WINDOWS},platforms_windows_x64_checksum="
+        f"sha256:{record['windows-x64']['sha256']}]@{VERSION}"
     )
 
 
@@ -194,7 +199,7 @@ def lock_on_node(tmp_path, monkeypatch, report=None):
     fake = tmp_path / "fake"
     executable(fake / "bin/mise", MISE)
     executable(fake / "node/bin/node", '#!/bin/sh\nexec /bin/sh "$@"\n')
-    executable(fake / "node/bin/npm", NPM_LOCK)
+    executable(fake / "node/lib/node_modules/npm/bin/npm-cli.js", NPM_LOCK)
     if report is not None:
         (fake / "report").write_text(report)
     monkeypatch.setenv("PATH", f"{fake / 'bin'}:/usr/bin:/bin")
@@ -205,6 +210,7 @@ def lock_on_node(tmp_path, monkeypatch, report=None):
     return lambda: npm.lockfile({"prettier": "3.10.1"}, "prettier", "3.10.1"), fake
 
 
+@NODE_ON_WINDOWS
 def test_lock_runs_npm_on_the_pinned_node_from_an_empty_configuration(
     tmp_path, monkeypatch
 ):
@@ -234,6 +240,7 @@ def test_lock_runs_npm_on_the_pinned_node_from_an_empty_configuration(
     ]
 
 
+@NODE_ON_WINDOWS
 def test_npm_gets_the_real_path_of_a_folder_behind_a_symlink(tmp_path, monkeypatch):
     lock, fake = lock_on_node(tmp_path, monkeypatch)
     (tmp_path / "scratch").rename(tmp_path / "real scratch")
@@ -243,6 +250,7 @@ def test_npm_gets_the_real_path_of_a_folder_behind_a_symlink(tmp_path, monkeypat
     assert folder.startswith(f"{tmp_path / 'real scratch'}/")
 
 
+@NODE_ON_WINDOWS
 @pytest.mark.parametrize(
     ("report", "code"),
     [
@@ -268,6 +276,7 @@ def test_a_failed_npm_names_the_tool_version_and_npm_s_report(
         )
 
 
+@NODE_ON_WINDOWS
 def test_lock_without_the_pinned_node_names_it_and_runs_no_npm(tmp_path, monkeypatch):
     lock, fake = lock_on_node(tmp_path, monkeypatch)
     (fake / "uninstalled").touch()
@@ -301,7 +310,7 @@ LOCKED = {"packages": {"": {"dependencies": {"eslint": "10.15.0"}}}}
 def evaluate_on_node(tmp_path, monkeypatch, report=None, failure=None):
     """Run a program in an install of ESLint 10.15.0 with stand-ins, and the fakes."""
     lock, fake = lock_on_node(tmp_path, monkeypatch, report)
-    executable(fake / "node/bin/npm", NPM_CI)
+    executable(fake / "node/lib/node_modules/npm/bin/npm-cli.js", NPM_CI)
     if failure is not None:
         (fake / "node-report").write_text(failure)
     npm = authoring.Releases("git", tmp_path / "scratch", "gateseal policy lock")
@@ -311,6 +320,7 @@ def evaluate_on_node(tmp_path, monkeypatch, report=None, failure=None):
     return lambda: npm.evaluate(LOCKED, program, {"a": [1]}, "eslint", "10.15.0"), fake
 
 
+@NODE_ON_WINDOWS
 def test_evaluate_installs_the_lockfile_and_runs_the_program_on_node(
     tmp_path, monkeypatch
 ):
@@ -332,6 +342,7 @@ def test_evaluate_installs_the_lockfile_and_runs_the_program_on_node(
     ]
 
 
+@NODE_ON_WINDOWS
 def test_evaluate_fails_as_npm_or_the_program_fails(tmp_path, monkeypatch):
     evaluate, _ = evaluate_on_node(tmp_path, monkeypatch, "npm error code E404\n")
     missing = refused(evaluate)
@@ -350,6 +361,7 @@ def test_evaluate_fails_as_npm_or_the_program_fails(tmp_path, monkeypatch):
     )
 
 
+@NODE_ON_WINDOWS
 def test_lock_needs_a_mise_that_installs_node_by_url(tmp_path, monkeypatch):
     lock, fake = lock_on_node(tmp_path, monkeypatch)
     (fake / "version").write_text("2026.10.18 linux-x64\n")
@@ -367,7 +379,12 @@ def test_the_lock_records_node_as_mise_installs_it_and_checks_no_program():
             "version": VERSION,
             "minimum_mise": "2026.10.19",
             "platforms": {
-                platform: archive | {"executable": "bin/node"}
+                platform: archive
+                | {
+                    "executable": "node.exe"
+                    if platform == "windows-x64"
+                    else "bin/node"
+                }
                 for platform, archive in record.items()
             },
         },
@@ -382,12 +399,12 @@ def stale(version, record):
 
 
 def test_a_record_of_another_node_or_other_platforms_is_stale():
-    failure = stale("24.22.4", node_record())
+    failure = stale("24.24.1", node_record())
     assert failure.code == "policy_lock_stale"
     assert str(failure) == (
         f"policy.lock records node {VERSION} for linux-arm64, linux-x64, "
-        "macos-arm64, but gateseal prepares node 24.22.4, which policy.toml "
-        "pins, for linux-arm64, linux-x64, macos-arm64."
+        "macos-arm64, windows-x64, but gateseal prepares node 24.24.1, which "
+        "policy.toml pins, for linux-arm64, linux-x64, macos-arm64, windows-x64."
     )
     record = node_record()
     record["platforms"]["plan9-mips"] = record["platforms"]["linux-x64"]
@@ -399,7 +416,11 @@ def test_a_record_of_another_node_or_other_platforms_is_stale():
 def test_a_record_locked_before_a_machine_had_a_row_still_reads():
     record = node_record()
     del record["platforms"]["linux-arm64"]
-    assert set(read_node(VERSION, record).platforms) == {"linux-x64", "macos-arm64"}
+    assert set(read_node(VERSION, record).platforms) == {
+        "linux-x64",
+        "macos-arm64",
+        "windows-x64",
+    }
 
 
 @pytest.mark.parametrize(
@@ -561,12 +582,12 @@ def test_a_node_bump_is_an_edit_and_a_lock(tmp_path, releases):  # noqa: F811
     root = docs(tmp_path)
     authoring.lock(root)
     before = json.loads((root / "policy.lock").read_bytes())
-    (root / "policy.toml").write_text(DOCS.replace(VERSION, "24.22.4"))
+    (root / "policy.toml").write_text(DOCS.replace(VERSION, "24.24.1"))
     assert refused(authoring.check, root).code == "policy_lock_stale"
-    releases.files |= node_files("24.22.4")
+    releases.files |= node_files("24.24.1")
     assert authoring.lock(root).code == "locked"
     after = json.loads((root / "policy.lock").read_bytes())
-    assert after == before | {"node": node_record("24.22.4")}
+    assert after == before | {"node": node_record("24.24.1")}
     assert authoring.check(root).code == "consistent"
 
 
@@ -576,8 +597,8 @@ def test_the_lock_records_the_node_and_upgrade_reports_its_move(tmp_path, releas
     _, before = consumer(load_policy_tree(root), ("hygiene", "docs"))
     native = before["native_artifacts"]
     assert native == {"node": read_node(VERSION, node_record()).lock_entry()[2]}
-    (root / "policy.toml").write_text(DOCS.replace(VERSION, "24.22.4"))
-    releases.files |= node_files("24.22.4")
+    (root / "policy.toml").write_text(DOCS.replace(VERSION, "24.24.1"))
+    releases.files |= node_files("24.24.1")
     authoring.lock(root)
     _, after = consumer(load_policy_tree(root), ("hygiene", "docs"))
     entries = upgrade.report(before, after, frozenset())
@@ -588,8 +609,8 @@ def test_the_lock_records_the_node_and_upgrade_reports_its_move(tmp_path, releas
             "target": "node",
             "state": "upgrade",
             "from": VERSION,
-            "to": "24.22.4",
-            "message": f"node {VERSION} to 24.22.4: upgrade.",
+            "to": "24.24.1",
+            "message": f"node {VERSION} to 24.24.1: upgrade.",
         }
     ]
     _, hygiene = consumer(load_policy_tree(root), ("hygiene",))

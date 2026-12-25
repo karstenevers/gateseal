@@ -10,6 +10,7 @@ import json
 import subprocess
 
 import pytest
+from conftest import stand_in_worktree
 from gateseal import authoring, checks, lock
 from gateseal.ci import Scope
 from gateseal.lock import describe
@@ -353,7 +354,7 @@ def pre_commit_reports(monkeypatch, output, returncode):
         lines = tuple((line.encode(), 2.0) for line in output.splitlines())
         return Timed(execute(command, root, env, True), 2.0 * len(lines), lines)
 
-    monkeypatch.setattr(checks.setup, "require_pre_commit", lambda: "/python")
+    monkeypatch.setattr(checks.setup, "installed_pre_commit_python", lambda: "/python")
     monkeypatch.setattr(checks.fetch, "fetch", lambda locked, python: ())
     monkeypatch.setattr(checks, "execute", execute)
     monkeypatch.setattr(checks, "execute_timed", execute_timed)
@@ -378,7 +379,11 @@ def test_a_failed_install_alone_fails_the_gate_and_shows_its_output(
 ):
     locked, _ = consumer(locked_policy(tmp_path), ("typescript-types",))
     pre_commit_reports(monkeypatch, output, returncode)
-    gate = checks.gate(None, locked, Scope(None, None, None, "Checked every file."))
+    gate = checks.gate(
+        stand_in_worktree(locked.root),
+        locked,
+        Scope(None, None, None, "Checked every file."),
+    )
     assert gate.code == code
     assert gate.entries[1] == install_entry("ci", status)
     assert [
@@ -412,5 +417,9 @@ def test_the_install_has_no_result_where_it_did_not_run(
 ):
     locked, _ = consumer(locked_policy(tmp_path), ("typescript-types",))
     pre_commit_reports(monkeypatch, PASSED.split("\n", 1)[1], 0)
-    gate = checks.gate(None, locked, Scope(None, None, None, "Checked every file."))
+    gate = checks.gate(
+        stand_in_worktree(locked.root),
+        locked,
+        Scope(None, None, None, "Checked every file."),
+    )
     assert [e["hook"] for e in gate.entries[1:]] == ["tsc"]

@@ -11,12 +11,12 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
-from conftest import on_machine
+from conftest import SCRIPTS, SH_HOOK, on_machine
 from installation import process, success
 
 pytestmark = pytest.mark.integration
 
-SCRIPT = """#!/bin/sh
+SCRIPT = """#!/usr/bin/env sh
 echo "from=$PRE_COMMIT_FROM_REF to=$PRE_COMMIT_TO_REF files=$*" >> .git/slow-check.log
 for file in "$@"; do
   if grep -q DO-NOT-PUSH "$file"; then
@@ -76,8 +76,10 @@ class Pushing:
 
 
 def owned_pre_commit():
-    """Return the pre-commit that setup installs in the test's home."""
-    return Path.home() / ".local/share/gateseal/tools/pre-commit/bin/pre-commit"
+    """Return the pre-commit that gateseal installs in the test's home."""
+    return (
+        Path.home() / ".local/share/gateseal/tools/pre-commit" / SCRIPTS / "pre-commit"
+    )
 
 
 def passed(name, shown):
@@ -104,7 +106,6 @@ def module_pushing(installed, tmp_path_factory):
         manifest = pushing.clone / "gateseal.toml"
         manifest.write_text(manifest.read_text() + TABLE)
         installed.cli(pushing.clone, "configure")
-        installed.cli(pushing.clone, "setup", "--refresh")
         pushing.git("add", "-A")
         pushing.git("commit", "--quiet", "-m", "Add a push hook")
         code, shown = pushing.push("main")
@@ -128,16 +129,17 @@ def test_the_first_push_runs_the_hook_on_every_file(module_pushing):
     assert module_pushing.calls() == ["from= to= files=first.txt"]
 
 
-def test_a_new_clone_gets_the_push_launcher_from_pre_commit_install(
+def test_a_new_clone_gets_both_launchers_from_gateseal_fetch(
     installed, module_pushing, tmp_path
 ):
-    """Git's template gives a clone the commit launcher alone."""
     clone = tmp_path / "second clone"
     success(["git", "clone", "--quiet", module_pushing.remote, clone], tmp_path)
     hooks = clone / ".git" / "hooks"
-    assert [path.name for path in hooks.iterdir()] == ["pre-commit"]
-    success([owned_pre_commit(), "install"], clone)
-    assert sorted(path.name for path in hooks.iterdir()) == ["pre-commit", "pre-push"]
+    fetched = installed.cli(clone, "fetch")
+    assert fetched["changed"][:2] == [
+        str(hooks / "pre-commit"),
+        str(hooks / "pre-push"),
+    ]
     assert b"--hook-type=pre-push" in (hooks / "pre-push").read_bytes()
     second = Pushing(clone, module_pushing.remote)
     second.git("config", "user.name", "gateseal test")
@@ -227,10 +229,10 @@ def test_status_checks_the_push_launcher(installed, pushing):
     result, status, message = check("status", 3)
     assert (result["code"], status) == ("unhealthy", "failed")
     assert message == f"{pushing.launcher} is missing, so git push runs no hook."
-    assert result["next_steps"] == ["gateseal setup --refresh"]
-    refreshed = installed.cli(pushing.clone, "setup", "--refresh")
+    assert result["next_steps"] == ["gateseal fetch"]
+    refreshed = installed.cli(pushing.clone, "fetch")
     assert refreshed["changed"] == [str(pushing.launcher)]
-    assert installed.cli(pushing.clone, "setup", "--refresh")["changed"] == []
+    assert installed.cli(pushing.clone, "fetch")["changed"] == []
     assert check("status")[1] == "passed"
 
 
@@ -238,7 +240,7 @@ needs_lfs = pytest.mark.skipif(shutil.which("git-lfs") is None, reason="needs Gi
 STOPPED = (
     "gateseal: This repository tracks files with Git LFS, but no push hook of this "
     "clone starts Git LFS, so a push uploads no LFS object.\n"
-    "Next: Run gateseal setup --refresh, or git lfs update --force and then "
+    "Next: Run gateseal fetch, or git lfs update --force and then "
     "pre-commit install. Then push again."
 )
 
@@ -283,9 +285,9 @@ def test_git_lfs_set_up_before_the_push_launcher_uploads_at_a_push(installed, tr
     """pre-commit keeps the hook of Git LFS and runs it before its own hooks."""
     tracking.launcher.unlink()
     tracking.git("lfs", "install", "--local")
-    refreshed = installed.cli(tracking.clone, "setup", "--refresh")
-    assert refreshed["changed"] == [str(tracking.launcher)]
-    assert [d["category"] for d in refreshed["diagnostics"][1:]] == ["legacy_hook"]
+    refreshed = installed.cli(tracking.clone, "fetch")
+    assert refreshed["changed"][0] == str(tracking.launcher)
+    assert [d["category"] for d in refreshed["diagnostics"]].count("legacy_hook") == 1
     after = add_blob(tracking)
     code, shown = tracking.push("main")
     assert code == 0, shown
@@ -295,7 +297,11 @@ def test_git_lfs_set_up_before_the_push_launcher_uploads_at_a_push(installed, tr
 
 
 def drop_push_hook(installed, pushing):
-    """Commit the configuration from before the push hook."""
+    """Commit the configuration from before the push hook.
+
+    configure keeps the push launcher and the upload hook, which the branch
+    with the push hook still needs.
+    """
     manifest = pushing.clone / "gateseal.toml"
     manifest.write_text(manifest.read_text().replace(TABLE, ""))
     installed.cli(pushing.clone, "configure")
@@ -319,7 +325,7 @@ def no_configuration(installed, pushing, branch):
 def test_git_lfs_set_up_late_uploads_from_a_branch_without_push_checks(
     installed, tracking, start
 ):
-    """gateseal setup --refresh wrote a push hook of Git's configuration for it."""
+    """gateseal wrote a push hook of Git's configuration for it."""
     set_up_git_lfs_late(tracking)
     start(installed, tracking, "plain")
     after = add_blob(tracking)
@@ -349,21 +355,19 @@ def test_git_lfs_set_up_late_uploads_from_a_linked_worktree_without_push_checks(
 
 
 @needs_lfs
-def test_git_lfs_set_up_late_uploads_after_a_refresh_removes_the_push_launcher(
+def test_git_lfs_set_up_late_uploads_after_the_repository_drops_its_push_hook(
     installed, tracking
 ):
-    """The refresh removes the upload hook too, and the push comes before the
-    next run of the Git LFS filter, which would write its push hook."""
+    """The push launcher stays, so the upload hook uploads."""
     set_up_git_lfs_late(tracking)
     add_blob(tracking)
     after = drop_push_hook(installed, tracking)
-    refreshed = installed.cli(tracking.clone, "setup", "--refresh")
-    assert refreshed["changed"] == [str(tracking.launcher), "hook.gateseal-lfs-upload"]
+    assert "--hook-type=pre-push" in tracking.launcher.read_text()
     code, shown = tracking.push("main")
     assert code == 0, shown
     assert tracking.pushed() == after
     assert len(uploaded(tracking)) == 1
-    assert installed.cli(tracking.clone, "setup", "--refresh")["changed"] == []
+    assert installed.cli(tracking.clone, "fetch")["changed"] == []
 
 
 @pytest.fixture
@@ -381,7 +385,9 @@ def teammate(pushing, tmp_path, monkeypatch):
 
 
 @needs_lfs
-@pytest.mark.parametrize("repair", ["setup", "pre-commit"])
+@pytest.mark.parametrize(
+    "repair", ["gateseal", pytest.param("pre-commit", marks=SH_HOOK)]
+)
 def test_git_lfs_set_up_late_after_a_plain_pre_commit_install_stops_until_repaired(
     installed, teammate, repair
 ):
@@ -394,8 +400,8 @@ def test_git_lfs_set_up_late_after_a_plain_pre_commit_install_stops_until_repair
     assert STOPPED in shown, shown
     assert teammate.pushed() == before
     assert uploaded(teammate) == []
-    if repair == "setup":
-        installed.cli(teammate.clone, "setup", "--refresh")
+    if repair == "gateseal":
+        installed.cli(teammate.clone, "fetch")
     else:
         teammate.git("lfs", "update", "--force")
         success([owned_pre_commit(), "install"], teammate.clone)

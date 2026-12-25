@@ -73,7 +73,6 @@ def module_project(request, installed, tmp_path_factory):
         write_project(project.clone, manager)
         (project.clone / "src/index.ts").write_text(INDEX)
         installed.cli(project.clone, "configure", *ADOPT, env=project.env)
-        installed.cli(project.clone, "setup", "--refresh", env=project.env)
         project.commit()
         project.git("tag", "adopted")
         project.git("push", "--quiet", "--no-verify", "origin", "main")

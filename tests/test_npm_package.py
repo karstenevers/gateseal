@@ -12,7 +12,7 @@ import sys
 from dataclasses import replace
 
 import pytest
-from conftest import PIN
+from conftest import PIN, stand_in_worktree
 from gateseal import authoring, checks, lock, npm_tool
 from gateseal.ci import Scope
 from gateseal.lock import describe
@@ -35,8 +35,8 @@ from node_policy import (
 )
 from node_policy import POLICY as DOCS
 from node_policy import edit_record as edit_policy_record
-from stand_ins import executable
-from test_health import NEED, check, gateseal, hygiene, machine  # noqa: F401
+from stand_ins import program
+from test_health import NEED, check, gateseal, hygiene, machine, owned  # noqa: F401
 from test_lock_configure import refused
 from test_team_tools import CAVEAT, POLICY, consumer, team, upstream  # noqa: F401
 
@@ -503,7 +503,7 @@ def test_run_and_gate_name_the_node_of_each_hook_on_node(
     def execute(command, root, env, allow_failure):
         return subprocess.CompletedProcess(command, 1, RUN.encode(), b"")
 
-    monkeypatch.setattr(checks.setup, "require_pre_commit", lambda: "/python")
+    monkeypatch.setattr(checks.setup, "installed_pre_commit_python", lambda: "/python")
     monkeypatch.setattr(checks.fetch, "fetch", lambda locked, python: ())
     monkeypatch.setattr(checks, "execute", execute)
     monkeypatch.setattr(checks, "execute_timed", timed(execute))
@@ -514,7 +514,11 @@ def test_run_and_gate_name_the_node_of_each_hook_on_node(
     ]
     run = checks.run(locked)
     assert [(e["category"], e["hook"], e.get("node")) for e in run.entries] == named
-    gate = checks.gate(None, locked, Scope(None, None, None, "Checked every file."))
+    gate = checks.gate(
+        stand_in_worktree(locked.root),
+        locked,
+        Scope(None, None, None, "Checked every file."),
+    )
     found = [(e["category"], e["hook"], e.get("node")) for e in gate.entries[1:]]
     assert found == named
 
@@ -557,10 +561,14 @@ def test_a_history_finding_names_the_node_of_its_tool(
         output = found if scanned else b""
         return subprocess.CompletedProcess(command, int(scanned), output, b"")
 
-    monkeypatch.setattr(checks.setup, "require_pre_commit", lambda: "/python")
+    monkeypatch.setattr(checks.setup, "installed_pre_commit_python", lambda: "/python")
     monkeypatch.setattr(checks.fetch, "fetch", lambda locked, python: ())
     monkeypatch.setattr(checks, "execute_timed", timed(execute))
-    gate = checks.gate(None, locked, Scope(None, "base..head", None, "Checked."))
+    gate = checks.gate(
+        stand_in_worktree(locked.root),
+        locked,
+        Scope(None, "base..head", None, "Checked."),
+    )
     [finding] = [e for e in gate.entries if e["category"] == "finding"]
     assert (finding["hook"], finding["file"]) == ("history", "notes.md")
     assert finding["node"] == VERSION
@@ -596,7 +604,7 @@ def test_status_needs_mise_for_a_tool_on_node(
     off = "mise's install at first use is off through MISE_AUTO_INSTALL, so "
     stops = "a hook on Node stops when mise has not installed the pinned Node"
     assert warning(result) == f"{off}{stops}."
-    executable(machine / "mise", "#!/bin/sh\necho 2026.10.19 linux-x64\n")
+    program(machine / "mise", "say('2026.10.19 linux-x64')\n")
     code, result = gateseal(hygiene, "status")
     assert (code, result["code"]) == (0, "healthy")
     assert check(result, "mise")[:2] == ("info", "passed")

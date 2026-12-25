@@ -2,11 +2,13 @@
 
 import os
 import signal
+import sys
 import time
 
 import pytest
 from gateseal.diagnostics import NEXT_STEPS, GatesealError
 from gateseal.processes import execute, execute_timed, find_tool, timed_lines
+from stand_ins import program
 
 SPEAKS = ["sh", "-c", "echo out; echo err >&2; exit 3"]
 
@@ -35,6 +37,19 @@ def test_an_allowed_failure_returns_the_process(tmp_path):
 def test_an_executable_that_cannot_start_is_unavailable(tmp_path):
     error = refused(execute, [str(tmp_path / "missing")], tmp_path, {})
     assert (error.code, error.exit_code) == ("tool_unavailable", 4)
+
+
+def test_a_program_that_only_the_root_holds_does_not_start(tmp_path, monkeypatch):
+    """Windows would start it from the working folder, the repository."""
+    root = tmp_path / "root"
+    program(root / "tool", "say('planted')\n")
+    (tmp_path / "empty").mkdir()
+    monkeypatch.chdir(root)
+    env = dict(os.environ, PATH=str(tmp_path / "empty"))
+    for call in (execute, execute_timed):
+        assert refused(call, ["tool"], root, env).code == "tool_unavailable"
+    monkeypatch.setenv("PATH", env["PATH"])
+    assert refused(find_tool, "tool").code == "missing_prerequisite"
 
 
 def test_a_missing_tool_names_its_prerequisite(tmp_path, monkeypatch):
@@ -76,10 +91,24 @@ def test_a_line_takes_from_its_first_byte_to_its_line_feed(chunks, lines):
     assert timed_lines(chunks) == tuple(lines)
 
 
+def test_a_relative_folder_of_the_path_counts_from_the_root(tmp_path, monkeypatch):
+    root = tmp_path / "root"
+    program(root / "bin" / "tool", "say('in the root')\n")
+    monkeypatch.chdir(tmp_path)
+    env = dict(os.environ, PATH=os.pathsep.join(["bin", os.environ["PATH"]]))
+    assert execute(["tool"], root, env).stdout == b"in the root\n"
+    assert execute_timed(["tool"], root, env).process.stdout == b"in the root\n"
+
+
 def test_a_timed_process_returns_both_streams_and_the_time_of_each_line(tmp_path):
-    script = "printf start; sleep 0.3; echo ' end'; echo err >&2; exit 3"
+    script = (
+        "import sys, time\n"
+        'sys.stdout.buffer.write(b"start"); sys.stdout.flush(); time.sleep(0.3)\n'
+        'sys.stdout.buffer.write(b" end\\n"); sys.stderr.buffer.write(b"err\\n")\n'
+        "sys.exit(3)\n"
+    )
     before = time.monotonic()
-    timed = execute_timed(["sh", "-c", script], tmp_path, dict(os.environ))
+    timed = execute_timed([sys.executable, "-c", script], tmp_path, dict(os.environ))
     took = time.monotonic() - before
     process = timed.process
     assert (process.returncode, process.stdout, process.stderr) == (
@@ -89,7 +118,8 @@ def test_a_timed_process_returns_both_streams_and_the_time_of_each_line(tmp_path
     )
     [(line, seconds)] = timed.lines
     assert line == b"start end"
-    assert 0.3 <= seconds <= timed.seconds <= took
+    # A reader thread under load can see the first byte a little late.
+    assert 0.25 <= seconds <= timed.seconds <= took
 
 
 def test_a_timed_executable_that_cannot_start_is_unavailable(tmp_path):
@@ -105,6 +135,9 @@ def interrupt(signum, frame):
     raise Interrupted
 
 
+@pytest.mark.skipif(
+    not hasattr(signal, "SIGALRM"), reason="Windows has no timer signal."
+)
 def test_an_interrupted_timed_process_stops_at_once(tmp_path):
     script = "sleep 5 >/dev/null & echo started; exec sleep 30"
     previous = signal.signal(signal.SIGALRM, interrupt)

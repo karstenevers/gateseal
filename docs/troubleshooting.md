@@ -8,22 +8,24 @@ From the affected worktree, run:
 gateseal status --verbose
 ```
 
-The report checks the selected configuration, setup's pre-commit, the commit and push launchers, and mise. Follow the reported next step. See [Commands and results](commands-and-results.md#status).
+The report checks the selected configuration, gateseal's pre-commit, the commit and push launchers, and mise. Follow the reported next step. See [Commands and results](commands-and-results.md#status).
 
 ## A commit runs no checks
 
-Run `pre-commit install` from the clone root. If setup installed pre-commit, `gateseal setup --refresh` also installs its launcher in the clone. pre-commit preserves an existing hook as `pre-commit.legacy` and runs it first.
+From the clone root, run `pre-commit install`, or `gateseal fetch` if you installed gateseal. Either installs the commit hook. pre-commit keeps an existing hook as `pre-commit.legacy` and runs it first.
 
 ## A push runs no checks or stops for Git LFS
 
-Run `pre-commit install` from the clone root. It installs the push hook if the repository has checks at a push. If setup installed pre-commit, run `gateseal setup --refresh` instead. It also adds the hook that starts Git LFS at each push.
+From the clone root, run `pre-commit install` or `gateseal fetch` again. Either installs the push hook if the repository has checks at a push. `gateseal fetch` also adds the hook that starts Git LFS at each push.
 
-If a push reports that no push hook starts Git LFS, Git LFS was set up after a plain `pre-commit install`. Run `gateseal setup --refresh`. Without gateseal, run these commands from the clone's root, unless the message names another repair:
+If a push reports that no push hook starts Git LFS, Git LFS was set up after the push hook of pre-commit. Run `gateseal fetch`, or run these commands from the clone's root, unless the message names another repair:
 
 ```sh
 git lfs update --force
 pre-commit install
 ```
+
+On Windows, run `gateseal fetch`. There, pre-commit cannot start the push hook that Git LFS writes.
 
 Until you repair the clone, a push from a branch without checks at a push uploads no LFS object, and nothing stops it.
 
@@ -31,7 +33,7 @@ In a repository with SHA-256 object names, pre-commit 4.7.0 stops the deletion o
 
 ## Git uses a different hooks directory
 
-A `core.hooksPath` setting makes Git use that directory instead of the clone's hooks. Remove the setting and run `pre-commit install` in each clone.
+A `core.hooksPath` setting makes Git use that directory instead of the clone's hooks. gateseal then installs no hook and shows a warning. Remove the setting and run `pre-commit install` in each clone.
 
 To keep the setting, install the launchers in that directory:
 
@@ -39,9 +41,13 @@ To keep the setting, install the launchers in that directory:
 2. In the configured directory, rename any existing `pre-commit` to `pre-commit.legacy`. Copy `hooks/pre-commit` from the temporary directory into it.
 3. If the repository has checks at a push, do the same for `pre-push`. An existing `pre-push` is often the push hook of Git LFS.
 
-## A command reports needs_setup
+## A command cannot install pre-commit
 
-Run `gateseal setup`. Then retry. `gateseal run` and `gate` need the pre-commit that setup installs. If a commit asks for a newer pre-commit, update your own installation, or run setup with the gateseal release that `gateseal.lock` names.
+gateseal installs pre-commit with uv. Without uv 0.13.6 or later on `PATH`, the command stops with `missing_prerequisite` or `uv_version_mismatch`. Install uv 0.13.6 or later. Then retry. When uv fails, the command stops with `tool_failed` and shows the output of uv.
+
+## A commit asks for a newer pre-commit
+
+The repository's gateseal release needs a newer pre-commit than the one that runs the commit. Update your pre-commit, or run `gateseal fetch` with the release that `gateseal.lock` names, which installs the pre-commit of that release. Commits in repositories on older releases still pass with the newer pre-commit. The commands of gateseal 0.3.0 and older accept only their own pre-commit, though commits still pass. Move a repository on such a release to a newer one with [`gateseal upgrade`](upgrade.md).
 
 ## A command reports download_failed
 

@@ -32,7 +32,9 @@ def installers(tmp_path, monkeypatch):
     monkeypatch.setenv(
         "PATH", os.pathsep.join([str(mise.path.parent), os.environ["PATH"]])
     )
-    monkeypatch.setattr(setup, "require_pre_commit", lambda: str(pre_commit.path))
+    monkeypatch.setattr(
+        setup, "installed_pre_commit_python", lambda: str(pre_commit.path)
+    )
     return SimpleNamespace(mise=mise, pre_commit=pre_commit)
 
 
@@ -42,7 +44,7 @@ def test_fetch_installs_the_pinned_node_once_for_all_tools_on_node(
     tools = [t for t in typescript.selection.tools if isinstance(t, NpmTool)]
     assert len(tools) >= 2
     node = tools[0].node
-    entries = fetch.fetch(typescript, setup.require_pre_commit())
+    entries = fetch.fetch(typescript, setup.installed_pre_commit_python())
     request = fetch.mise_request("node", node.version, node.platforms)
     assert installers.mise.calls() == [f"--no-config install {request}"]
     url = node.platforms[machine()].url

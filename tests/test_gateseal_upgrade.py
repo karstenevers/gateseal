@@ -8,6 +8,7 @@ whose tags gateseal_origin holds.
 
 import dataclasses
 import json
+from pathlib import Path
 
 import pytest
 from conftest import BUNDLED_MINIMUM, TRACKED, adopt, commit_hygiene
@@ -81,8 +82,8 @@ def test_two_repositories_upgrade_and_roll_back_independently(
     assert upgraded["code"] == "upgraded"
     assert targets(upgraded) == {"gateseal": (current, upcoming, "upgrade")}
     assert upgraded["changed"][0] == "gateseal.lock"
-    setup = f"uvx gateseal@{NEXT} setup"
-    assert any(setup in step for step in upgraded["next_steps"])
+    fetch = f"uvx gateseal@{NEXT} fetch"
+    assert any(fetch in step for step in upgraded["next_steps"])
     success(["git", "add", *TRACKED], first)
     commit_hygiene(first)
     assert committed_pin(first)["version"] == NEXT
@@ -191,8 +192,9 @@ def test_a_move_fetches_with_the_worktrees_path_scoped_git_config(
     settings = tmp_path / "global.gitconfig"
     home = installed.environment["GIT_CONFIG_GLOBAL"]
     settings.write_text(
-        f"[include]\n\tpath = {home}\n"
-        f'[includeIf "gitdir:{consumer}/.git/"]\n\tpath = {scoped}\n'
+        f"[include]\n\tpath = {Path(home).as_posix()}\n"
+        f'[includeIf "gitdir:{consumer.as_posix()}/.git/"]\n'
+        f"\tpath = {scoped.as_posix()}\n"
     )
     env = dict(installed.environment, GIT_CONFIG_GLOBAL=str(settings))
     installed.cli(

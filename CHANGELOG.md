@@ -7,8 +7,54 @@ change the manifest, policy or lock format, and its entry says how to move.
 
 ## [Unreleased]
 
+### Changed
+
+- The docs show `pre-commit install` again as the step for a developer in a
+  configured repository, who needs no gateseal. `gateseal fetch` stays an
+  option, and the docs say what it adds.
+- The bundled policy runs every tool from npm on Node 24.24.0, which has the
+  Node security fixes of 2026-12-09. The tools keep their versions.
+
+## [0.4.0rc1] - 2026-12-13
+
+This is a release candidate. Install it with `uv tool install "gateseal==0.4.0rc1"`. A plain `uv tool install gateseal` skips it.
+
+To move a repository from 0.2.0 or 0.3.0, run `gateseal upgrade` with this
+release, or `gateseal upgrade --policy bundled` if the repository uses the
+bundled policy. A team policy from Git moves first: set `schema = 6` in
+`policy.toml`, run `gateseal policy lock` with this release and tag the
+result as a new release. Then move each repository with
+`gateseal upgrade --policy-tag <new tag>`. Review the changed files and commit
+them together. Each developer then installs this release and runs
+`gateseal fetch` once in each clone.
+
 ### Added
 
+- A repository can follow the releases of its team policy. `gateseal upgrade
+  --newest-policy` adopts the newest release tag of the selected Git policy
+  without naming it. `follow_policy = true` in `[ci]` adds a daily job that
+  opens a pull request for each new release. On GitHub Actions it is a
+  workflow with the token in the secret `GATESEAL_UPGRADE_TOKEN`. On Azure
+  Pipelines it is a second pipeline that uses the job's own token. See
+  "Follow policy releases automatically" in the upgrade guide.
+- A commit and a push run on Windows on x86-64, from Git Bash, PowerShell and
+  cmd. A `release-binary` definition may map `windows-x64`, and a checked
+  program may come in a zip archive. The bundled policy records the Windows
+  archives of Betterleaks, OSV-Scanner and Node. A team policy locked before
+  this release keeps loading; run `gateseal policy lock` in it to add the
+  Windows archives. On Windows, a command that installs the hooks changes a
+  kept hook that starts with `#!/bin/sh`, such as the push hook of Git LFS,
+  into one that pre-commit can start. The bundled policy pins the CRAP hooks at
+  0.1.4, which match a `.crap-baseline.toml` entry to a Python file in a
+  folder on Windows. The install page lists what is tested on Windows. The
+  generated CI job still runs on Linux.
+- The CI gate checks every tracked file when a pull request, merge group or
+  push changes the Lock, a file that gateseal generates, such as a tool's
+  configuration, or a start file of a selected tool, such as `uv.lock` or
+  `package.json`. Before, it checked only the changed files, so a green gate
+  could hide a failure in a file that the change did not touch. The result
+  names the file. A tool definition lists its start files in the new
+  `start_files` field.
 - gateseal runs on Linux on arm64 with glibc. A commit, `gateseal fetch` and
   the CI gate work there, and a `release-binary` definition may map
   `linux-arm64`. To run the gate on an arm64 runner, name it with the
@@ -33,6 +79,26 @@ change the manifest, policy or lock format, and its entry says how to move.
 
 ### Changed
 
+- gateseal no longer sets Git's global `init.templateDir`, so a clone without
+  `gateseal.lock` runs no hook of gateseal at `git commit` and prints nothing.
+  `gateseal setup` and its `--refresh` flag are gone. In a clone with
+  `gateseal.lock`, `gateseal configure`, `upgrade`, `run`, `fetch` and `gate`
+  install pre-commit, the commit launcher, and the push launcher where the
+  configuration asks for one, so a teammate runs `gateseal fetch` once in a
+  new clone. `run` and `gate` install pre-commit on first need instead of
+  stopping with `needs_setup`. A command leaves a launcher it cannot replace
+  safely, such as a link or another tool's hook beside a `.legacy` file, and
+  names it, and it leaves the launchers alone where `core.hooksPath` is set.
+  The first such command on a machine that ran the earlier setup unsets
+  `init.templateDir` and deletes gateseal's `git-template` folder. A clone
+  made before keeps the launcher that Git copied into it; remove it with
+  `pre-commit uninstall` where there is no `gateseal.lock`.
+- The built-in test checks, `python-tests`, `typescript-vitest` and
+  `typescript-jest`, run at every push and in every CI gate, whatever changed.
+  A change to a file that the tests read, such as a YAML file, a template or
+  a lockfile, now runs them, so a repository needs no test job of its own. A
+  push that changes only docs also waits for the tests. The CRAP checks still
+  run only when a code file changed.
 - Each npm lockfile of a policy moves out of `policy.lock` into a file of its
   own, `locks/<tool>-<version>.package-lock.json`. `policy.lock` records the
   SHA-256 of each lockfile and keeps the rules of the ESLint presets, so a
@@ -63,9 +129,30 @@ change the manifest, policy or lock format, and its entry says how to move.
   with `unsupported_event`, exit code 2, and a message that names the event.
   In a CI job, `gateseal fetch` installs pre-commit first. In the generated
   job, each command keeps its home folder in the job's temporary folder.
+- Each hook entry of a bundled tool starts a program directly, with no `env`
+  and no `/dev/null`, as a step to run on Windows. A tool of the uv project,
+  such as Pyright, starts through gateseal's own hook `gateseal-uv-tool`
+  under its own hook ID, as a tool from npm does. `SKIP=pyright` still works,
+  and a failed hook shows `hook id: gateseal-uv-tool`. A repository that
+  selects Betterleaks gets one more file, `.gateseal/betterleaks-ignore.txt`,
+  which lists no finding. The next `gateseal upgrade` writes the new entries
+  and the file.
+- A policy's `minimum_compiler` may name a release candidate of gateseal,
+  such as `0.4.0rc1`. A release candidate comes before its release, so
+  0.4.0rc1 meets a minimum of 0.4.0rc1 but not 0.4.0.
 
 ### Fixed
 
+- gateseal keeps a newer pre-commit than its release names, and each release
+  accepts its own pre-commit or a newer one. A developer with repositories on
+  two releases that name different pre-commit versions no longer alternates
+  between their installs. The commands of gateseal 0.3.0 and older still
+  accept only their own pre-commit. When the installed pre-commit is too old,
+  `gateseal status` names the version found and the version needed.
+- A committed `.gitleaksignore` or `.betterleaksignore` no longer hides a
+  finding from the history scan of Betterleaks in the CI gate. The scan reads
+  the worktree's Git directory, which a definition's `history.args` name as
+  `{git-dir}`.
 - The bundled `secrets` capability no longer reports a dependency's version
   in a lockfile as a password, such as `"@inquirer/password": "^5.3.1"` in the
   npm tree of StrykerJS. The finding stopped the commit that adopted
@@ -77,6 +164,14 @@ change the manifest, policy or lock format, and its entry says how to move.
   `` `^[\^~]?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$` ``.
 
 ## [0.3.0] - 2026-11-28
+
+To move a repository from 0.2.0, run `gateseal upgrade` with 0.3.0, or
+`gateseal upgrade --policy bundled` if the repository uses the bundled policy.
+It rewrites the generated CI file, which names the pinned release and no
+longer holds a weekly run unless the Manifest sets `schedule = true`. Review
+the changed files and commit them together. A team policy started from the 0.3.0 bundled policy
+with `gateseal policy init` requires 0.3.0, so an older gateseal stops on it
+with `incompatible_compiler`.
 
 ### Added
 
@@ -569,7 +664,8 @@ The first release.
 - One sealed store per machine that every repository shares for its Python
   interpreters and pre-commit hook environments.
 
-[Unreleased]: https://github.com/karstenevers/gateseal/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/karstenevers/gateseal/compare/v0.4.0rc1...HEAD
+[0.4.0rc1]: https://github.com/karstenevers/gateseal/compare/v0.3.0...v0.4.0rc1
 [0.3.0]: https://github.com/karstenevers/gateseal/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/karstenevers/gateseal/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/karstenevers/gateseal/releases/tag/v0.1.0

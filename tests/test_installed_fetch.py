@@ -1,16 +1,24 @@
+import os
 import shutil
 
 import pytest
-from conftest import BUNDLED_TOOLS, on_machine, with_git_config
+from conftest import BUNDLED_TOOLS, CONSUMER, on_machine, with_git_config
 from gateseal import fetch
 from gateseal.platforms import machine
 from installation import clone, success
+from stand_ins import program
 
 pytestmark = pytest.mark.integration
 
 BETTERLEAKS = BUNDLED_TOOLS["betterleaks"]
 NAME = f"betterleaks {BETTERLEAKS.pin}"
-URL = BETTERLEAKS.release.platforms[machine()].url
+
+
+def url():
+    """Return the archive of this machine, read only when an integration test runs."""
+    return BETTERLEAKS.release.platforms[machine()].url
+
+
 HOOKS = "https://github.com/pre-commit/pre-commit-hooks"
 
 
@@ -18,7 +26,7 @@ HOOKS = "https://github.com/pre-commit/pre-commit-hooks"
 def secured(installed, tmp_path_factory):
     root = tmp_path_factory.mktemp("fetch consumer ü").resolve()
     with on_machine(installed):
-        consumer = clone(root / "origin", root / "consumer space ü ")
+        consumer = clone(root / "origin", root / CONSUMER)
         capabilities = ("--capability", "hygiene", "--capability", "secrets")
         installed.cli(consumer, "configure", *capabilities)
         success(["git", "add", "-A"], consumer)
@@ -42,7 +50,7 @@ def downloads(result):
 def test_fetch_installs_what_the_gate_then_starts(installed, secured, tmp_path):
     env = without_installs(installed, tmp_path)
     binary, hooks = downloads(installed.cli(secured, "fetch", env=env))
-    assert binary["message"] == f"mise installed {NAME} from {URL}."
+    assert binary["message"] == f"mise installed {NAME} from {url()}."
     assert hooks["message"].startswith("pre-commit built the hook environments")
     assert list((tmp_path / "mise data").glob("installs/http-betterleaks-*/*"))
     assert installed.cli(secured, "gate", env=env)["code"] == "checks_passed"
@@ -61,7 +69,7 @@ def test_a_release_binary_that_cannot_be_downloaded_is_no_failed_check(
     message, output = (d["message"] for d in result["diagnostics"])
     assert result["code"] == "download_failed"
     assert message == (
-        f"mise could not install {NAME} from {URL} in 3 attempts, so the code was "
+        f"mise could not install {NAME} from {url()} in 3 attempts, so the code was "
         "not checked."
     )
     assert "offline mode is enabled" in output
@@ -92,17 +100,17 @@ def test_a_download_that_fails_once_succeeds_at_the_second_attempt(
     installed, secured, tmp_path
 ):
     failed = tmp_path / "failed"
-    mise = tmp_path / "bin" / "mise"
-    mise.parent.mkdir()
-    mise.write_text(
-        "#!/bin/sh\n"
-        f'case " $* " in *" install "*) if [ ! -e "{failed}" ]; then\n'
-        f'  : > "{failed}"; echo "connection reset" >&2; exit 1\n'
-        "fi ;; esac\n"
-        f'exec "{shutil.which("mise")}" "$@"\n'
+    mise = program(
+        tmp_path / "bin" / "mise",
+        "import subprocess\n"
+        f"failed = Path({str(failed)!r})\n"
+        'if "install" in args and not failed.exists():\n'
+        "    failed.touch()\n"
+        '    warn("connection reset")\n'
+        "    sys.exit(1)\n"
+        f"sys.exit(subprocess.run([{shutil.which('mise')!r}, *args]).returncode)\n",
     )
-    mise.chmod(0o755)
-    path = f"{mise.parent}:{installed.environment['PATH']}"
+    path = os.pathsep.join([str(mise.parent), installed.environment["PATH"]])
     env = without_installs(installed, tmp_path, PATH=path)
     binary, hooks = downloads(installed.cli(secured, "fetch", env=env))
     assert failed.exists()

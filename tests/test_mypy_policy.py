@@ -7,9 +7,10 @@ program prints the range that pre-commit names in its environment.
 """
 
 import json
+import shlex
 
 import pytest
-from conftest import on_machine
+from conftest import MYPY_EXAMPLE, on_machine
 from doc_examples import DOCS
 from gateseal.validation import canonical
 from installation import clone, process, success
@@ -17,7 +18,7 @@ from mypy_policy import VERSION, add_mypy
 from team_policy import URL, environment, git, publish
 from uv_projects import TOTAL_WITH_TAX, WRONG_FIELD_TYPE, write_project
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, MYPY_EXAMPLE]
 
 PRINT_RANGE = (
     "import os, sys; "
@@ -128,15 +129,17 @@ def test_the_generated_hook_is_the_command_the_how_to_shows(typed):
     }
     config = json.loads((consumer / ".pre-commit-config.yaml").read_bytes())
     every = [hook for repo in config["repos"] for hook in repo["hooks"]]
-    (mypy,) = [hook for hook in every if hook["id"] == "mypy"]
-    assert f"```sh\n{mypy['entry']}\n```" in (DOCS / "add-a-tool.md").read_text()
+    (mypy,) = [hook for hook in every if hook.get("alias") == "mypy"]
+    assert mypy["id"] == "gateseal-uv-tool"
+    shown = f"```text\n{shlex.join(mypy['args'])}\n```"
+    assert shown in (DOCS / "add-a-tool.md").read_text()
 
 
 def test_mypy_reads_the_packages_that_the_project_installs(typed):
     consumer, env = typed
     result, output = commit(consumer, env, "checkout.py", WRONG_FIELD_TYPE)
     assert result.returncode == 1, output
-    assert "- hook id: mypy" in output
+    assert "- hook id: gateseal-uv-tool" in output
     assert (
         'checkout.py:3: error: Argument 1 to "Price" has incompatible type "str"; '
         'expected "int"  [arg-type]'

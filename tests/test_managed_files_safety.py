@@ -9,6 +9,7 @@ import stat
 import threading
 
 import pytest
+from conftest import MODE_BITS, ON_WINDOWS
 from gateseal.diagnostics import GatesealError
 from gateseal.managed_files import (
     make_parents,
@@ -83,6 +84,7 @@ def test_a_missing_file_reads_as_none(tmp_path):
     assert read_optional(tmp_path, "found.toml") == b"x = 1\n"
 
 
+@MODE_BITS
 @pytest.mark.parametrize(("bits", "shown"), [(0o645, "0645"), (0o654, "0654")])
 def test_a_non_executable_read_refuses_any_execute_bit(tmp_path, bits, shown):
     path = tmp_path / "policy.toml"
@@ -134,6 +136,7 @@ def test_a_file_that_changes_while_it_is_read_is_refused(tmp_path):
     assert "policy.lock" in str(errors[0])
 
 
+@MODE_BITS
 def test_make_parents_creates_each_missing_directory(tmp_path):
     (tmp_path / ".gateseal").mkdir(mode=0o700)
     make_parents(tmp_path, ".gateseal/rules/team/ruff.toml")
@@ -162,6 +165,7 @@ def test_remove_deletes_the_file_and_accepts_a_missing_one(tmp_path):
     assert failure(remove, tmp_path, "../rules/keep.toml").code == "unsafe_path"
 
 
+@MODE_BITS
 @pytest.mark.parametrize("chosen", [0o600, 0o664])
 def test_write_atomic_replaces_the_file_with_the_chosen_mode(tmp_path, chosen):
     path = tmp_path / "policy.lock"
@@ -183,6 +187,49 @@ def test_write_atomic_refuses_a_file_where_its_directory_belongs(tmp_path):
 
 def test_a_failed_write_leaves_no_temporary_file(tmp_path):
     (tmp_path / "policy.lock").mkdir()
-    with pytest.raises(IsADirectoryError):
+    with pytest.raises(OSError):
         write_atomic(tmp_path / "policy.lock", b"new", 0o644)
+    assert [p.name for p in tmp_path.iterdir()] == ["policy.lock"]
+
+
+def symlink(path, target):
+    path.symlink_to(target, target_is_directory=True)
+
+
+JUNCTIONS = pytest.mark.skipif(not ON_WINDOWS, reason="Only Windows has junctions.")
+
+
+def junction(path, target):
+    import _winapi
+
+    _winapi.CreateJunction(str(target), str(path))
+
+
+@pytest.mark.parametrize(
+    "link",
+    [
+        symlink,
+        pytest.param(junction, marks=JUNCTIONS),
+    ],
+)
+def test_write_atomic_refuses_a_linked_directory_in_its_path(tmp_path, link):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    link(tmp_path / "link", outside)
+    path = tmp_path / "link" / "policy.lock"
+    assert failure(write_atomic, path, b"new", 0o644).code == "unsafe_path"
+    assert list(outside.iterdir()) == []
+
+
+def test_a_write_that_stops_halfway_leaves_the_old_file(tmp_path, monkeypatch):
+    path = tmp_path / "policy.lock"
+    path.write_bytes(b"old")
+
+    def stopped(descriptor):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(os, "fsync", stopped)
+    with pytest.raises(KeyboardInterrupt):
+        write_atomic(path, b"new", 0o644)
+    assert path.read_bytes() == b"old"
     assert [p.name for p in tmp_path.iterdir()] == ["policy.lock"]

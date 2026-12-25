@@ -12,7 +12,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from conftest import PIN
+from conftest import PIN, stand_in_worktree
 from gateseal import authoring, checks, upgrade
 from gateseal.ci import Scope
 from gateseal.diagnostics import GatesealError
@@ -296,10 +296,12 @@ def test_a_team_history_scan_names_its_origin(tmp_path, upstream, monkeypatch):
             return Timed(found, 0, ())
         return Timed(subprocess.CompletedProcess(command, 0, b"", b""), 0, ())
 
-    monkeypatch.setattr(checks.setup, "require_pre_commit", lambda: "/python")
+    monkeypatch.setattr(checks.setup, "installed_pre_commit_python", lambda: "/python")
     monkeypatch.setattr(checks.fetch, "fetch", lambda locked, python: ())
     monkeypatch.setattr(checks, "execute_timed", execute_timed)
-    result = checks.gate(None, locked, Scope(None, "a..b", None, "Scanned."))
+    result = checks.gate(
+        stand_in_worktree(locked.root), locked, Scope(None, "a..b", None, "Scanned.")
+    )
     assert result.code == "checks_failed"
     assert [
         (entry["category"], entry["tool"], entry["origin"], entry.get("file"))

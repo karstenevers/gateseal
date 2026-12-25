@@ -5,10 +5,12 @@ reaches through url.<base>.insteadOf. Git's global configuration is a file of
 each test's own, and the system configuration is off.
 """
 
+import contextlib
 import socket
 import threading
 
 import pytest
+from conftest import MODE_BITS
 from gateseal import sources
 from gateseal.diagnostics import GatesealError
 from gateseal.manifest import GitSource
@@ -72,6 +74,7 @@ def test_git_that_requires_named_bare_repositories_reads_the_tag(
     assert list(preparation.iterdir()) == []
 
 
+@MODE_BITS
 def test_an_executable_policy_file_is_refused(team, configure, preparation):
     origin, _, second = team
     configure({f"url.{origin.as_uri()}.insteadOf": URL})
@@ -116,9 +119,10 @@ def test_transports_run_without_prompts(configure, preparation, tmp_path, monkey
         monkeypatch.setenv(name, value)
     recorded = tmp_path / "ssh environment"
     ssh = tmp_path / "ssh"
-    ssh.write_text(f"#!/bin/sh\nenv > '{recorded}'\nexit 1\n")
+    ssh.write_text(f"#!/bin/sh\nenv > '{recorded.as_posix()}'\nexit 1\n")
     ssh.chmod(0o755)
-    configure({"core.sshCommand": str(ssh), "ssh.variant": "simple"})
+    # Git runs the command with its shell, which reads a backslash as an escape.
+    configure({"core.sshCommand": ssh.as_posix(), "ssh.variant": "simple"})
     repository = "ssh://policy.invalid/team/gateseal-policy.git"
     with sources.remote("git", preparation, repository) as remote:
         assert refused(remote.peeled, "v1").code == "policy_fetch_failed"
@@ -132,7 +136,6 @@ def test_transports_run_without_prompts(configure, preparation, tmp_path, monkey
 
 def test_a_git_that_never_finishes_is_stopped(configure, preparation, monkeypatch):
     """A server that accepts and never answers keeps git waiting until stopped."""
-    monkeypatch.setattr(sources, "TIMEOUT", 0.3)
     closed = threading.Event()
     with socket.create_server(("127.0.0.1", 0)) as server:
 
@@ -140,14 +143,18 @@ def test_a_git_that_never_finishes_is_stopped(configure, preparation, monkeypatc
             connection, _ = server.accept()
             with connection:
                 connection.settimeout(5)
-                while connection.recv(4096):
-                    pass
+                # Windows tells of a stopped git with a reset.
+                with contextlib.suppress(ConnectionResetError):
+                    while connection.recv(4096):
+                        pass
                 closed.set()
 
         listener = threading.Thread(target=silent, daemon=True)
         listener.start()
         repository = f"git://127.0.0.1:{server.getsockname()[1]}/policy.git"
         with sources.remote("git", preparation, repository) as remote:
+            # A loaded machine may need longer for the commands before this one.
+            monkeypatch.setattr(sources, "TIMEOUT", 0.3)
             error = refused(remote.peeled, "v1")
         assert closed.wait(2), "git still holds its connection"
     assert error.code == "policy_fetch_failed"

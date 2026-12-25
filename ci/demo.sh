@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run the steps of docs/demo.md with gateseal and pre-commit on PATH.
+# Run the steps of docs/demo.md with gateseal on PATH.
 # Usage: ci/demo.sh
 set -euo pipefail
 
@@ -32,8 +32,8 @@ git init -b main gateseal-demo
 cd gateseal-demo
 git config user.name "gateseal demo"
 git config user.email "demo@example.invalid"
-gateseal configure --capability hygiene
-pre-commit install
+# configure installs no commit hook in a CI job, and a user runs none.
+env -u GITHUB_ACTIONS -u TF_BUILD gateseal configure --capability hygiene
 git add -A
 git commit -m 'Adopt gateseal'
 

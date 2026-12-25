@@ -96,6 +96,10 @@ NEXT_STEPS = {
     "operation_in_progress": (
         "Wait until the other gateseal command ends, then run this command again."
     ),
+    "pull_request_failed": (
+        "Check that the job's token can push to this repository and open pull "
+        "requests in it, then run the job again."
+    ),
     "tool_failed": (
         "Fix the problem that the tool output in the message shows, then run the "
         "command again."

@@ -51,14 +51,16 @@ def installers(selected, tmp_path, monkeypatch):
     monkeypatch.setenv(
         "PATH", os.pathsep.join([str(mise.path.parent), os.environ["PATH"]])
     )
-    monkeypatch.setattr(setup, "require_pre_commit", lambda: str(pre_commit.path))
+    monkeypatch.setattr(
+        setup, "installed_pre_commit_python", lambda: str(pre_commit.path)
+    )
     waits = []
     monkeypatch.setattr(fetch, "sleep", waits.append)
     return SimpleNamespace(mise=mise, pre_commit=pre_commit, waits=waits)
 
 
 def fetched(locked):
-    return fetch.fetch(locked, setup.require_pre_commit())
+    return fetch.fetch(locked, setup.installed_pre_commit_python())
 
 
 def archive(selected):
@@ -206,7 +208,7 @@ def test_a_machine_without_an_archive_stops_before_any_download(
     )
     assert failed.next_step == (
         f"Run the checks on a machine that {name} has an archive for: "
-        "linux-arm64, linux-x64, macos-arm64."
+        "linux-arm64, linux-x64, macos-arm64, windows-x64."
     )
     assert installers.mise.calls() == installers.pre_commit.calls() == []
 

@@ -8,7 +8,7 @@ does not run. test_installed_push pushes with the real Git LFS.
 import shutil
 
 import pytest
-from conftest import git_path
+from conftest import MODE_BITS, git_path
 from gateseal import lfs_check, setup
 from gateseal.diagnostics import GatesealError
 from installation import success
@@ -39,6 +39,19 @@ def clone(tmp_path, monkeypatch):
     return root
 
 
+def stage(root, name, content):
+    """Stage content as the file name, which Windows could not hold in a folder."""
+    # Git for Windows refuses such a name unless told it need not check out.
+    success(["git", "config", "core.protectNTFS", "false"], root)
+    blob = root / ".git" / "staged blob"
+    blob.write_text(content)
+    found = success(["git", "hash-object", "-w", blob], root).stdout.strip()
+    blob.unlink()
+    success(
+        ["git", "update-index", "--add", "--cacheinfo", f"100644,{found},{name}"], root
+    )
+
+
 def hook(root, name, text):
     return executable(git_path(root, f"hooks/{name}"), text)
 
@@ -56,7 +69,7 @@ def test_a_push_without_a_git_lfs_hook_stops_and_names_the_repair(clone):
         "lfs_not_uploaded",
         "This repository tracks files with Git LFS, but no push hook of this "
         "clone starts Git LFS, so a push uploads no LFS object.",
-        "Run gateseal setup --refresh, or git lfs update --force and then "
+        "Run gateseal fetch, or git lfs update --force and then "
         "pre-commit install. Then push again.",
     )
 
@@ -81,6 +94,7 @@ def test_a_push_hook_that_starts_git_lfs_passes(clone, hooks):
     lfs_check.check(GIT, clone)
 
 
+@MODE_BITS
 @pytest.mark.parametrize("name", ["pre-push", "pre-push.legacy"])
 def test_a_git_lfs_hook_that_cannot_start_does_not_count(clone, name):
     """Git skips a hook without execute permission, and so does pre-commit."""
@@ -125,7 +139,7 @@ def test_a_push_hook_of_gits_configuration_that_starts_git_lfs_passes(clone):
     assert stopped(clone).code == "lfs_not_uploaded"
 
 
-def test_the_upload_hook_that_gateseal_setup_writes_counts(clone):
+def test_the_upload_hook_that_gateseal_writes_counts(clone):
     hook(clone, "pre-push", LAUNCHER)
     for key, value in setup.UPLOAD:
         success(["git", "config", key, value], clone)
@@ -191,11 +205,11 @@ def deleted(clone):
     hook(clone, "pre-push", LAUNCHER)
 
     def commit(files):
-        for name, content in files.items():
-            (clone / name).write_text(content)
         success(["git", "add", "-A"], clone)
+        for name, content in files.items():
+            stage(clone, name, content)
         success(["git", "commit", "--quiet", "-m", "Add files"], clone)
-        success(["git", "rm", "--quiet", *files], clone)
+        success(["git", "rm", "--quiet", "--cached", *files], clone)
         success(["git", "commit", "--quiet", "-m", "Delete files"], clone)
         return clone
 
@@ -265,15 +279,14 @@ def test_the_repair_keeps_a_hook_that_pre_commit_kept(clone):
     hook(clone, "pre-push", LAUNCHER)
     kept = hook(clone, "pre-push.legacy", "#!/bin/sh\necho custom\n")
     assert stopped(clone).next_step == (
-        "Run gateseal setup --refresh, or add the line git lfs pre-push "
+        "Run gateseal fetch, or add the line git lfs pre-push "
         f'"$@" to the hook {kept} and make that file executable. Then push again.'
     )
 
 
 def test_a_tracked_file_with_an_unusual_name_counts(clone):
     success(["git", "rm", "--quiet", "--cached", "asset.bin"], clone)
-    (clone / "an asset\n ü.bin").write_text("pointer\n")
-    success(["git", "add", "-A"], clone)
+    stage(clone, "an asset\n ü.bin", "pointer\n")
     assert stopped(clone).code == "lfs_not_uploaded"
 
 
@@ -293,7 +306,7 @@ def test_the_hook_prints_the_repair_and_fails(clone, monkeypatch, capsys):
         "",
         "gateseal: This repository tracks files with Git LFS, but no push hook of "
         "this clone starts Git LFS, so a push uploads no LFS object.\n"
-        "Next: Run gateseal setup --refresh, or git lfs update --force and then "
+        "Next: Run gateseal fetch, or git lfs update --force and then "
         "pre-commit install. Then push again.\n",
     )
     hook(clone, "pre-push", LFS_HOOK)

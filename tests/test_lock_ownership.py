@@ -4,7 +4,7 @@ import json
 import stat
 
 import pytest
-from conftest import PIN
+from conftest import ON_WINDOWS, PIN
 from gateseal import lock
 from test_lock_configure import (
     CI_TABLE,
@@ -169,8 +169,9 @@ def test_write_tracked_writes_outputs_then_the_manifest_and_lock(tmp_path):
     writes = {MANIFEST: b"manifest\n", LOCK: b"lock\n", ".gateseal/new.toml": b"new\n"}
     lock.write_tracked(root, lock.Changes(writes, (CONFIG,)))
     assert tracked(root) == writes
-    for name in writes:
-        assert stat.S_IMODE((root / name).stat().st_mode) == 0o644, name
+    if not ON_WINDOWS:  # Windows keeps no mode bits.
+        for name in writes:
+            assert stat.S_IMODE((root / name).stat().st_mode) == 0o644, name
 
 
 def test_an_interrupted_write_leaves_the_old_lock(tmp_path):

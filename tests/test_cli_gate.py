@@ -1,7 +1,7 @@
 """Plan gateseal gate's scope from its revision flags, through main in-process.
 
-No pre-commit is set up, so a planned scope reaches the start of pre-commit and
-stops with needs_setup, while a refused or empty scope stops before it.
+A stand-in for setup.installed_pre_commit_python stops a planned scope where
+pre-commit would start, while a refused or empty scope stops before it.
 """
 
 import contextlib
@@ -10,7 +10,9 @@ import json
 
 import pytest
 from conftest import named_flags
+from gateseal import setup
 from gateseal.cli import main
+from gateseal.diagnostics import GatesealError
 from installation import clone, success
 
 ZEROS = "0" * 40
@@ -23,6 +25,14 @@ def gate(root, *flags):
     result = json.loads(output.getvalue())
     assert result["command"] == "gate"
     return code, result["code"], result["diagnostics"][0]["message"]
+
+
+@pytest.fixture(autouse=True)
+def stopped_pre_commit(monkeypatch):
+    def pre_commit():
+        raise GatesealError("pre_commit_reached", "pre-commit would start.", 3)
+
+    monkeypatch.setattr(setup, "installed_pre_commit_python", pre_commit)
 
 
 def head(root):
@@ -60,12 +70,11 @@ def commits(tmp_path_factory):
     ],
     ids=["every file", "change", "push", "new branch", "push without before"],
 )
-def test_a_planned_scope_reaches_pre_commit(commits, flags, tmp_path, monkeypatch):
-    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+def test_a_planned_scope_reaches_pre_commit(commits, flags):
     root, first, second = commits
     filled = [f.format(first=first, second=second) for f in flags]
     code, found, _ = gate(root, *filled)
-    assert (code, found) == (3, "needs_setup")
+    assert (code, found) == (3, "pre_commit_reached")
 
 
 def test_a_push_that_deleted_its_ref_has_nothing_to_check(commits):
@@ -150,11 +159,10 @@ def push_event(monkeypatch, directory, before, after):
 
 def test_in_a_ci_job_the_gate_plans_from_the_event(commits, tmp_path, monkeypatch):
     root, first, second = commits
-    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
     push_event(monkeypatch, tmp_path, first, ZEROS)
     assert gate(root)[:2] == (0, "nothing_to_check")
     push_event(monkeypatch, tmp_path, first, second)
-    assert gate(root)[:2] == (3, "needs_setup")
+    assert gate(root)[:2] == (3, "pre_commit_reached")
 
 
 def test_in_a_ci_job_the_flags_win_over_the_event(commits, tmp_path, monkeypatch):

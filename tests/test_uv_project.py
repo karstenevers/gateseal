@@ -5,7 +5,6 @@ upstream answers where gateseal policy lock and add would ask PyPI.
 """
 
 import json
-import shlex
 
 import pytest
 from gateseal import authoring, lock
@@ -39,16 +38,9 @@ reviewed = ["6.0.0"]
 
 {TABLE}"""
 OLDER = "2.4.0"
-UV_RUN = [
-    "env",
-    "UV_PROJECT_ENVIRONMENT=.gateseal/environments/mypy",
-    "uv",
-    "run",
-    "--locked",
-    "--exact",
-    "--all-packages",
-]
-ENTRY = [*UV_RUN, "--with", f"mypy=={VERSION}", "--", "mypy"]
+START = ["mypy", "--with", f"mypy=={VERSION}", "--", "mypy"]
+"""The args of gateseal's hook before the hook's own: the tool's name, uv run's
+options and the executable."""
 ARGS = [
     "--strict",
     "--python-executable",
@@ -71,9 +63,16 @@ def typed(tmp_path, upstream, definition=DEFINITION, policy=POLICY):  # noqa: F8
 
 
 def hooks(locked):
-    """Return the hooks of each repository in the generated configuration."""
+    """Return the hooks of each repository in the generated configuration.
+
+    A hook of gateseal's that starts a tool is under its alias, the tool's hook.
+    """
     config = json.loads(locked.snapshot.outputs[".pre-commit-config.yaml"])
-    return {hook["id"]: hook for repo in config["repos"] for hook in repo["hooks"]}
+    return {
+        hook.get("alias", hook["id"]): hook
+        for repo in config["repos"]
+        for hook in repo["hooks"]
+    }
 
 
 def test_policy_lock_records_the_package_once_pypi_has_the_release(
@@ -106,8 +105,8 @@ def test_policy_lock_asks_pypi_for_the_package_without_its_extras(
         "package": "mypy[faster-cache,reports]"
     }
     locked, _ = consumer(load_policy_tree(root), ("python-types",))
-    entry = shlex.split(hooks(locked)["mypy"]["entry"])
-    assert entry[entry.index("--with") + 1] == f"mypy[faster-cache,reports]=={VERSION}"
+    args = hooks(locked)["mypy"]["args"]
+    assert args[args.index("--with") + 1] == f"mypy[faster-cache,reports]=={VERSION}"
 
 
 def test_a_policy_lock_for_another_package_is_stale(tmp_path, upstream):  # noqa: F811
@@ -141,14 +140,13 @@ def test_a_consumer_compiles_the_uv_run_entry_and_labels_the_tool(
     authoring.lock(root)
     locked, compiled = consumer(load_policy_tree(root), ("python-types",))
     assert hooks(locked)["mypy"] == {
-        "id": "mypy",
+        "id": "gateseal-uv-tool",
+        "alias": "mypy",
         "name": "mypy",
         "stages": ["pre-commit", "manual"],
         "always_run": True,
         "pass_filenames": False,
-        "language": "unsupported",
-        "entry": shlex.join([*ENTRY, *ARGS]),
-        "require_serial": True,
+        "args": [*START, *ARGS],
     }
     assert compiled["components"] == {
         "mypy": {"package": "mypy", "version": VERSION, "hook_ids": ["mypy"]}
@@ -199,8 +197,8 @@ def test_a_version_exception_changes_the_version_in_the_entry(
         "review_by = 2099-12-31\n"
     )
     locked, compiled = consumer(load_policy_tree(root), ("python-types",), exception)
-    assert shlex.split(hooks(locked)["mypy"]["entry"])[:11] == [
-        *UV_RUN,
+    assert hooks(locked)["mypy"]["args"][:5] == [
+        "mypy",
         "--with",
         f"mypy=={OLDER}",
         "--",

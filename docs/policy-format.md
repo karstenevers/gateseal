@@ -26,7 +26,7 @@ This small policy offers four capabilities. Repositories choose from them. The c
 ```toml
 schema = 6
 release = "team-2026.11"
-minimum_compiler = "0.3.0"
+minimum_compiler = "0.4.0rc1"
 
 # Capability "hygiene": file checks. A repository may skip check-yaml.
 [capabilities.hygiene]
@@ -68,11 +68,11 @@ A repository selects this policy in its Manifest. [Manifest and Lock](policy-con
 
 ## Policy fields
 
-`policy.toml` uses schema `6`. It needs a printable `release` label of at most 128 characters and `minimum_compiler` in `major.minor.patch` form. It needs at least one capability and one tool per capability. Tools and capabilities run in file order.
+`policy.toml` uses schema `6`. It needs a printable `release` label of at most 128 characters and `minimum_compiler`, the oldest gateseal release that reads it, such as `0.4.0` or the release candidate `0.4.0rc1`. It needs at least one capability and one tool per capability. Tools and capabilities run in file order.
 
 Optional `time_budget_seconds` sets the CI gate's [time budget](ci-gate.md#time-budget) in whole seconds.
 
-`node` pins the Node version, in `major.minor.patch` form such as `"24.22.3"`, that every tool from npm runs on. It is required when a tool runs on Node and refused otherwise, both with `invalid_field`. A gateseal release without `node` stops on it with `invalid_field`. So set `minimum_compiler` to the first release that has `node` and the [`npm-package` kind](tool-definitions.md#tools-from-npm). An older gateseal then stops with `incompatible_compiler` and names the release to use.
+`node` pins the Node version, in `major.minor.patch` form, that every tool from npm runs on. It is required when a tool runs on Node and refused otherwise, both with `invalid_field`. A gateseal release without `node` stops on it with `invalid_field`. So set `minimum_compiler` to the first release that has `node` and the [`npm-package` kind](tool-definitions.md#tools-from-npm). An older gateseal then stops with `incompatible_compiler` and names the release to use.
 
 | Field under `capabilities.<name>` | Meaning |
 | --- | --- |

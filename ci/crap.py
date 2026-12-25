@@ -155,7 +155,7 @@ def score_file(
             )
         count = complexity(node)
         covered = region_coverage(summary, report_path, where)
-        yield Score(file, name, crap(count, covered), count, covered)
+        yield Score(Path(file).as_posix(), name, crap(count, covered), count, covered)
     if defs:
         name, line = min(defs, key=lambda key: key[1])
         raise InputError(

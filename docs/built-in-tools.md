@@ -31,6 +31,8 @@ In a configured repository, add the name to `capabilities` in `gateseal.toml` an
 
 Each check also runs in the [CI gate](ci-gate.md). A check at a commit also runs in `gateseal run`.
 
+The tests run at every push and in every CI gate, whatever changed, because tests can read any file, such as data files and templates. So a push that changes only docs also waits for the tests. The CRAP checks read the tests' coverage report, and run only when a Python, TypeScript or JavaScript file changed.
+
 ## What the checks need
 
 - **uv project.** `pyproject.toml` and `uv.lock` at the repository root, and uv on each machine. `python-lock` brings its own uv. For the tests, pytest is in a dependency group that uv installs by default.
@@ -64,5 +66,4 @@ Each check also runs in the [CI gate](ci-gate.md). A check at a commit also runs
 - **Node installs.** A check of a Node project at a push first installs the packages that the project's lockfile pins. No install script runs. A lockfile that does not match `package.json` stops the push. After a change of the package manager, delete `node_modules` one time.
 - **Private npm packages.** The generated CI file gives npm and pnpm no registry token.
 - **Audits.** A new advisory can fail a CI run without any commit. `typescript-audit` reads only `package-lock.json`, and does not check that it matches `package.json`. So select a check at a push beside it.
-- **Test checks.** They start only when a checked file is a Python file, or a TypeScript or JavaScript file. Keep your own test job for other changes, such as a lockfile update or a change that only deletes files.
 - **Mutation tests.** A run without a range, such as a weekly run or a new branch, tests no line. pytestmut stops after 40 changes or 180 seconds by default. StrykerJS changes only code in `src` and `lib`, unless `mutate` in the repository's StrykerJS configuration names other files.

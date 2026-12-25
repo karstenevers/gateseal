@@ -3,6 +3,7 @@ import contextlib
 import os
 import sys
 from collections.abc import Generator, Mapping
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 from typing import Any, NoReturn, cast
@@ -15,11 +16,12 @@ from gateseal import (
     fetch,
     health,
     lock,
+    pull_requests,
     setup,
     upgrade,
 )
 from gateseal.ci_providers import PROVIDERS, Provider
-from gateseal.diagnostics import Annotation, GatesealError, Result, redact
+from gateseal.diagnostics import Annotation, GatesealError, Note, Result, redact
 from gateseal.environments import JOB_HOME, job_environment
 from gateseal.paths import resolved
 from gateseal.worktree import (
@@ -100,16 +102,15 @@ def _parser() -> Parser:
         "check": "gateseal check --json",
         "upgrade": (
             "gateseal upgrade --policy-tag v2026.12; gateseal upgrade "
-            "betterleaks=1.8.0 --reason 'Upstream issue 123' --review-by "
-            "2026-12-31; gateseal upgrade betterleaks; gateseal upgrade, run "
-            "by a newer gateseal"
+            "--newest-policy; gateseal upgrade betterleaks=1.8.0 --reason "
+            "'Upstream issue 123' --review-by 2026-12-31; gateseal upgrade "
+            "betterleaks; gateseal upgrade, run by a newer gateseal"
         ),
         "run": "gateseal run; gateseal --repo '/work/team repo' run --json",
         "fetch": "gateseal fetch; gateseal fetch --json",
         "gate": "gateseal gate; gateseal gate --base BASE_SHA --head HEAD_SHA; "
         "gateseal gate --merge MERGE_SHA; gateseal gate --after AFTER_SHA; "
         "gateseal gate --before BEFORE_SHA --after AFTER_SHA --json",
-        "setup": "gateseal setup; gateseal setup --refresh; gateseal setup --json",
         "status": "gateseal status --json; gateseal status --verbose",
     }
     for command, example in examples.items():
@@ -127,17 +128,6 @@ def _parser() -> Parser:
             child.add_argument("--policy-tag", help="Tag that must name the commit")
             child.add_argument(
                 "--ci", choices=sorted(PROVIDERS), help="Write the CI provider's file"
-            )
-        elif command == "setup":
-            child.add_argument(
-                "--refresh",
-                action="store_true",
-                help=(
-                    "Also install the commit launcher in the existing clone at "
-                    "--repo, and the push launcher if a selected hook runs at a "
-                    "push. Remove a push launcher that setup wrote when no "
-                    "worktree needs it"
-                ),
             )
         elif command == "gate":
             child.description = (
@@ -160,6 +150,17 @@ def _parser() -> Parser:
             child.add_argument("--policy-commit", help="Commit the tag must name")
             child.add_argument("--policy-path", help="Policy directory")
             child.add_argument("--policy-tag", help="Release tag to adopt")
+            child.add_argument(
+                "--newest-policy",
+                action="store_true",
+                help="Adopt the newest release tag of the selected Git policy",
+            )
+            child.add_argument(
+                "--pull-request",
+                action="store_true",
+                help="With --newest-policy in a CI job, offer the changed files "
+                "as a pull request",
+            )
             child.add_argument("--reason", help="Why a Version Exception is needed")
             child.add_argument(
                 "--review-by",
@@ -218,16 +219,42 @@ def _operation(arguments: argparse.Namespace, provider: Provider | None) -> Resu
     if command == "policy":
         return _policy(arguments)
     requested = Path(cast(str | None, arguments.repo) or ".").absolute()
-    if command == "setup":
-        return setup.run(requested if arguments.refresh else None)
     worktree = locate_worktree(requested)
-    if command == "configure":
-        return _configure(worktree, arguments)
-    if command == "upgrade":
-        return _upgrade(worktree, arguments)
     if command == "status":
         return health.status(worktree)
-    return _locked(command, worktree, arguments, provider)
+    if command == "configure":
+        result = _configure(worktree, arguments)
+    elif command == "upgrade":
+        result = _upgrade(worktree, arguments, provider)
+    else:
+        result = _locked(command, worktree, arguments, provider)
+    if command == "check" or provider is not None or result.exit_code > 1:
+        return result
+    return _set_up(worktree, result)
+
+
+def _set_up(worktree: Worktree, result: Result) -> Result:
+    """Set up a clone with a Lock for its commits, once its command has a result.
+
+    A CI job never commits, so it needs no launcher. A command that stops, or
+    whose result is worse than checks that found something, leaves the clone
+    and the machine for the next one, which then says what it changed. The
+    command's work is done, so a failed set-up only warns.
+    """
+    try:
+        try:
+            changed, notes = setup.set_up(worktree)
+        except OSError as exc:
+            raise GatesealError("filesystem_error", str(exc)) from exc
+    except GatesealError as exc:
+        warning = Note("warning", exc.code, str(exc))
+        step = (exc.next_step,) if exc.next_step else ()
+        return replace(
+            result, notes=(*result.notes, warning), next_steps=result.next_steps + step
+        )
+    return replace(
+        result, changed=(*result.changed, *changed), notes=(*result.notes, *notes)
+    )
 
 
 def _configure(worktree: Worktree, arguments: argparse.Namespace) -> Result:
@@ -263,8 +290,8 @@ def _locked(
 ) -> Result:
     """Run a command that needs a Lock that agrees with the tracked files.
 
-    A CI job's fetch installs pre-commit first, since the job runs no setup. The
-    gate reads its event before the policy, so an unsupported event fails first.
+    The gate reads its event before the policy, so an unsupported event fails
+    first.
     """
     revisions = _revisions(arguments, provider) if command == "gate" else None
     locked = health.load(worktree)
@@ -280,10 +307,8 @@ def _locked(
     if command == "run":
         return checks.run(locked)
     if command == "fetch":
-        if provider is not None:
-            setup.install_pre_commit()
         return fetch.run(locked)
-    scope = ci.plan(worktree, revisions)
+    scope = ci.plan(worktree, revisions, checks.shared_inputs(locked))
     return checks.gate(worktree, locked, scope, provider is not None)
 
 
@@ -297,22 +322,38 @@ def _policy(arguments: argparse.Namespace) -> Result:
     return POLICY[action](directory)
 
 
-def _upgrade(worktree: Worktree, arguments: argparse.Namespace) -> Result:
+def _upgrade(
+    worktree: Worktree, arguments: argparse.Namespace, provider: Provider | None
+) -> Result:
+    """Upgrade the tracked files, and with --pull-request offer them as one."""
+    follower = provider.follower if provider and arguments.pull_request else None
+    if arguments.pull_request and (follower is None or not arguments.newest_policy):
+        raise GatesealError(
+            "invalid_invocation",
+            "--pull-request offers the newest policy release from a CI job, so it "
+            f"needs --newest-policy and a job of {' or '.join(PROVIDERS)}.",
+        )
+    # A job that cannot open the pull request fails before a release needs one.
+    offer = None if follower is None else (follower, follower.access(os.environ))
     policy = lock.PolicyRequest(
         arguments.policy,
         arguments.policy_commit,
         arguments.policy_path,
         arguments.policy_tag,
     )
-    return upgrade.run(
+    result = upgrade.run(
         worktree,
         upgrade.Request(
             None if policy == lock.PolicyRequest() else policy,
             upgrade.components(cast(list[str], arguments.components)),
             arguments.reason,
             arguments.review_by,
+            arguments.newest_policy,
         ),
     )
+    if offer is None:
+        return result
+    return pull_requests.deliver(worktree, *offer, result, os.environ)
 
 
 def _revisions(
@@ -438,5 +479,10 @@ def main(argv: list[str] | None = None) -> int:
             next_steps=(exc.next_step,) if exc.next_step else (),
             details=exc.details,
         )
+    # Windows gives a file or a pipe the system code page, which lacks
+    # characters that a path or a tool's output holds.
+    reconfigure = getattr(sys.stdout, "reconfigure", None)
+    if reconfigure is not None:
+        reconfigure(encoding="utf-8", errors=sys.stdout.errors)
     print(_output(result, as_json, full, provider))
     return result.exit_code

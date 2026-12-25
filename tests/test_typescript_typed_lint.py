@@ -12,7 +12,7 @@ import json
 from pathlib import Path
 
 import pytest
-from conftest import BUNDLED_TOOLS, on_machine
+from conftest import BUNDLED_TOOLS, native, on_machine
 from installation import success
 from node_projects import MANAGERS, NEWER, NPM, PINNED, write_package, write_project
 from test_typescript_types import INSTALL, Project, status
@@ -57,7 +57,6 @@ def module_project(request, installed, tmp_path_factory):
         project.git("config", "user.email", "gateseal@example.invalid")
         write_project(project.clone, manager)
         installed.cli(project.clone, "configure", *ADOPT, env=project.env)
-        installed.cli(project.clone, "setup", "--refresh", env=project.env)
         project.commit()
         project.git("tag", "adopted")
         project.git("push", "--quiet", "--no-verify", "origin", "main")
@@ -82,7 +81,7 @@ def test_a_floating_promise_commits_and_stops_the_push_and_the_gate(installed, p
     code, shown = project.push()
     assert code != 0, shown
     assert (status(INSTALL, shown), status(TYPED, shown)) == ("Passed", "Failed")
-    assert "src/check.ts" in shown
+    assert native("src/check.ts") in shown
     assert RULE in shown
     assert project.pushed() == project.git("rev-parse", "adopted")
     gated = installed.cli(project.clone, "gate", code=1, env=project.env)

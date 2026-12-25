@@ -45,6 +45,8 @@ from gateseal.validation import (
     decode_json,
     digest,
     fields,
+    gateseal_version,
+    gateseal_version_key,
     mapping,
     parse_toml,
     sequence,
@@ -357,8 +359,8 @@ def _compatibility(document: dict[str, object], compiler_version: str) -> str:
             next_step="Use a gateseal compiler that reads this policy's schema, "
             "or a policy release for this compiler.",
         )
-    minimum = version(document.get("minimum_compiler"), "minimum_compiler")
-    if version_key(compiler_version) < version_key(minimum):
+    minimum = gateseal_version(document.get("minimum_compiler"), "minimum_compiler")
+    if gateseal_version_key(compiler_version) < gateseal_version_key(minimum):
         raise GatesealError(
             "incompatible_compiler",
             f"The policy requires gateseal {minimum} or newer; this is "
@@ -451,7 +453,7 @@ def review_policy(
     if source is None:
         raise GatesealError("missing_policy_asset", f"The policy has no file {POLICY}.")
     document = mapping(parse_toml(source), "policy")
-    minimum = _compatibility(document, version(compiler, "compiler_version"))
+    minimum = _compatibility(document, gateseal_version(compiler, "compiler_version"))
     time_budget = _time_budget(document.pop(TIME_BUDGET, None))
     node = document.pop(NODE, None)
     node = None if node is None else version(node, NODE)

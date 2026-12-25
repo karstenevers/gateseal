@@ -7,7 +7,13 @@ gateseal policy check does for a policy's files.
 import tomllib
 
 import pytest
-from conftest import BUNDLED_MINIMUM, BUNDLED_TOOLS, newer_release, reviewed_line
+from conftest import (
+    BUNDLED_MINIMUM,
+    BUNDLED_TOOLS,
+    MODE_BITS,
+    newer_release,
+    reviewed_line,
+)
 from gateseal import __version__
 from gateseal.diagnostics import GatesealError
 from gateseal.policy import (
@@ -60,6 +66,35 @@ def test_a_policy_records_the_compiler_it_requires():
     edited = assets(BUNDLED_MINIMUM, 'minimum_compiler = "0.0.9"')
     assert review_policy(edited).minimum_compiler == "0.0.9"
     assert load_policy(edited).minimum_compiler == "0.0.9"
+
+
+@pytest.mark.parametrize(
+    "minimum, compiler",
+    [
+        ("0.3.0", "0.4.0rc1"),
+        ("0.4.0rc1", "0.4.0rc1"),
+        ("0.4.0rc1", "0.4.0rc2"),
+        ("0.4.0rc2", "0.4.0"),
+    ],
+)
+def test_a_release_candidate_meets_a_minimum_up_to_itself(minimum, compiler):
+    edited = assets(BUNDLED_MINIMUM, f'minimum_compiler = "{minimum}"')
+    assert review_policy(edited, compiler=compiler).minimum_compiler == minimum
+
+
+@pytest.mark.parametrize(
+    "minimum, compiler", [("0.4.0", "0.4.0rc2"), ("0.4.0rc2", "0.4.0rc1")]
+)
+def test_a_release_candidate_comes_before_its_release(minimum, compiler):
+    edited = assets(BUNDLED_MINIMUM, f'minimum_compiler = "{minimum}"')
+    with pytest.raises(GatesealError) as raised:
+        review_policy(edited, compiler=compiler)
+    assert raised.value.code == "incompatible_compiler"
+    assert raised.value.next_step == f"Use gateseal {minimum} or newer."
+
+
+def test_only_gateseal_releases_have_release_candidates():
+    assert "node must be" in refused(assets('node = "24.24.0"', 'node = "24.24.0rc1"'))
 
 
 def test_a_release_label_holds_at_most_128_printable_characters():
@@ -185,6 +220,7 @@ def test_a_requirement_belongs_to_a_reviewed_version():
     )
 
 
+@MODE_BITS
 def test_an_executable_policy_file_is_refused(tmp_path):
     for name, content in BUNDLED.items():
         (tmp_path / name).parent.mkdir(exist_ok=True)

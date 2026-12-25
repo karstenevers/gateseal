@@ -11,7 +11,7 @@ import json
 import re
 
 import pytest
-from conftest import PIN
+from conftest import PIN, stand_in_worktree
 from gateseal import checks, ci, setup
 from gateseal.diagnostics import NEXT_STEPS, GatesealError
 from gateseal.lock import Locked, Snapshot, compile_outputs, describe
@@ -26,7 +26,7 @@ from gateseal.tools import built_in_tools, load_definition, reports
 from gateseal.tools.model import Origin
 from gateseal.validation import canonical
 from installation import success
-from stand_ins import INSTALLED, executable
+from stand_ins import INSTALLED, program
 
 CONFIG = ".pre-commit-config.yaml"
 REPORTS = ".gateseal/reports"
@@ -376,15 +376,18 @@ def gate(locked, monkeypatch, written=(), status=0, **statuses):
     prints each hook's status line, Passed unless statuses names another, and
     exits with status.
     """
-    lines = [f"ls -A {REPORTS} > ../found"]
-    lines += [f"echo report > {name}" for name in written]
+    lines = [
+        f"names = sorted(os.listdir({REPORTS!r}))",
+        'Path("../found").write_text("".join(f"{n}\\n" for n in names))',
+    ]
+    lines += [f'Path({name!r}).write_text("report\\n")' for name in written]
     for hook, name in NAMES.items():
         ended = statuses.get(hook.replace("-", "_"), "Passed")
-        lines.append(f"echo '{name}{'.' * 9}{ended}'")
-    script = "#!/bin/sh\n" + INSTALLED + "\n".join([*lines, f"exit {status}\n"])
-    python = executable(locked.root.parent / "stand-in" / "python", script)
-    monkeypatch.setattr(setup, "require_pre_commit", lambda: str(python))
-    return checks.gate(None, locked, EVERY_FILE)
+        lines.append(f"say({name + '.' * 9 + ended!r})")
+    script = INSTALLED + "\n".join([*lines, f"sys.exit({status})\n"])
+    python = program(locked.root.parent / "stand-in" / "python", script)
+    monkeypatch.setattr(setup, "installed_pre_commit_python", lambda: str(python))
+    return checks.gate(stand_in_worktree(locked.root), locked, EVERY_FILE)
 
 
 @pytest.fixture

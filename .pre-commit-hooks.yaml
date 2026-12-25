@@ -29,3 +29,9 @@
   entry: python -I -m gateseal.npm_tool
   language: python
   require_serial: true
+- id: gateseal-uv-tool
+  name: Start a tool in its own environment of the uv project
+  description: Start a tool with uv run in the repository's uv project, in the tool's own environment under .gateseal/environments. The first argument is the tool's name, and the rest are uv run's options, the tool's executable and its own arguments.
+  entry: python -I -m gateseal.uv_tool
+  language: python
+  require_serial: true

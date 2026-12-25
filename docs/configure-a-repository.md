@@ -2,14 +2,13 @@
 
 Add the bundled checks to a Git repository. If it already has `gateseal.lock`, follow [Work in a configured repository](work-in-a-configured-repository.md) instead.
 
-[Install gateseal](install.md), pre-commit, and mise first. From the repository root, select the hygiene and secrets checks and GitHub Actions:
+[Install gateseal](install.md) and mise first. From the repository root, select the hygiene and secrets checks and GitHub Actions:
 
 ```sh
 gateseal configure --capability hygiene --capability secrets --ci github
-pre-commit install
 ```
 
-The command writes `gateseal.toml`, the Manifest, which selects the policy and checks. It also writes `gateseal.lock`, the Lock, which records the selection and the generated files. See [an example Manifest](policy-contract.md#example-with-the-bundled-policy).
+The command writes `gateseal.toml`, the Manifest, which selects the policy and checks. It also writes `gateseal.lock`, the Lock, which records the selection and the generated files. It installs pre-commit and the commit hook in this clone. See [an example Manifest](policy-contract.md#example-with-the-bundled-policy).
 
 ## Select checks
 

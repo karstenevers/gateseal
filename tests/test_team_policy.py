@@ -11,11 +11,12 @@ import subprocess
 import time
 
 import pytest
-from conftest import TRACKED, git_path, on_machine
+from conftest import MODE_BITS, ON_WINDOWS, TRACKED, git_path, on_machine
 from gateseal import __version__, sources
 from gateseal.compiler_release import REPOSITORY
 from gateseal.manifest import GitSource
 from installation import clone, success
+from stand_ins import program
 from team_policy import POLICY, URL, environment, git, publish
 
 
@@ -27,7 +28,7 @@ def team(tmp_path_factory):
     git(origin, "init", "--initial-branch=main")
     script = origin / "bin" / "derive.sh"
     script.parent.mkdir()
-    script.write_text("#!/bin/sh\necho derive\n")
+    script.write_text("#!/usr/bin/env sh\necho derive\n")
     script.chmod(0o755)
     (origin / "README.md").symlink_to("policy/policy.toml")
     first = publish(origin, "v1")
@@ -198,7 +199,7 @@ def test_moved_tag_is_descriptive_after_adoption(installed, team, adopted, tmp_p
         status = installed.cli(fresh, "status", env=env, code=3)
         assert status["code"] == "unhealthy"
         assert lock_check(status)["status"] == "failed"
-        assert status["next_steps"] == ["gateseal check"]
+        assert status["next_steps"] == ["gateseal check", "gateseal fetch"]
         assert stored_policies(fresh) == []
         assert installed.cli(fresh, "check", env=env)["code"] == "consistent"
         assert len(stored_policies(fresh)) == 1
@@ -224,10 +225,11 @@ def test_status_reads_no_policy_and_check_fetches_it(
     status = installed.cli(fresh, "status", code=3)
     assert status["code"] == "unhealthy"
     assert "is not stored" in lock_check(status)["message"]
-    assert status["next_steps"] == ["gateseal check"]
+    assert status["next_steps"] == ["gateseal check", "gateseal fetch"]
     assert stored_policies(fresh) == []
     assert installed.cli(fresh, "check", env=env)["code"] == "consistent"
     assert len(stored_policies(fresh)) == 1
+    installed.cli(fresh, "fetch", env=env)
     assert installed.cli(fresh, "status")["code"] == "healthy"
     assert tracked(fresh) == before
 
@@ -248,7 +250,7 @@ def test_another_releases_lock_is_named_before_any_fetch(installed, adopted, tmp
     unhealthy = installed.cli(fresh, "status", env=env, code=3)
     assert lock_check(unhealthy)["status"] == "failed"
     assert lock_check(unhealthy)["message"].startswith(needed)
-    assert unhealthy["next_steps"] == [step]
+    assert unhealthy["next_steps"] == [step, "gateseal fetch"]
     for command in ("check", "run", "gate"):
         refused = installed.cli(fresh, command, env=env, code=2)
         assert refused["code"] == "selected_compiler_required"
@@ -336,7 +338,11 @@ def test_bundled_consumer_adopts_by_editing_its_manifest(
 @pytest.mark.parametrize(
     "change,category",
     [
-        (lambda data: (data / "policy.lock").chmod(0o755), "unsafe_policy_entry"),
+        pytest.param(
+            lambda data: (data / "policy.lock").chmod(0o755),
+            "unsafe_policy_entry",
+            marks=MODE_BITS,
+        ),
         (
             lambda data: (
                 (data / "rules" / "betterleaks.toml").unlink(),
@@ -508,11 +514,36 @@ def test_store_refuses_a_symlinked_directory(tmp_path):
     assert sorted(p.name for p in outside.iterdir()) == [unrelated.name]
 
 
-def test_interrupted_fetch_stops_git(monkeypatch, tmp_path):
+STOPPED_GIT = """\
+import subprocess, time
+sleeper = [sys.executable, "-c", "import time; time.sleep(60)"]
+child = subprocess.Popen(sleeper)
+Path({started!r}).write_text(f"{{os.getpid()}} {{child.pid}}")
+time.sleep(60)
+"""
+"""A stand-in git that starts a child and waits."""
+
+
+def alive(pid):
+    """Return whether the process pid runs."""
+    if ON_WINDOWS:
+        listed = subprocess.run(
+            ["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return f'"{pid}"' in listed.stdout
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+def test_interrupted_fetch_stops_git_and_its_children(monkeypatch, tmp_path):
     started = tmp_path / "started"
-    git = tmp_path / "git"
-    git.write_text(f'#!/bin/sh\necho $$ > "{started}"\nexec sleep 60\n')
-    git.chmod(0o755)
+    git = program(tmp_path / "git", STOPPED_GIT.format(started=str(started)))
     communicate = subprocess.Popen.communicate
 
     def interrupted(process, input=None, timeout=None):
@@ -528,12 +559,17 @@ def test_interrupted_fetch_stops_git(monkeypatch, tmp_path):
     remote = sources.Remote(str(git), tmp_path, URL)
     with pytest.raises(KeyboardInterrupt):
         remote.run("ls-remote")
-    with pytest.raises(ProcessLookupError):
-        os.kill(int(started.read_text()), 0)
+    processes = [int(pid) for pid in started.read_text().split()]
+    # The system reaps a stopped child a moment later.
+    for _ in range(40):
+        if not any(alive(pid) for pid in processes):
+            break
+        time.sleep(0.05)
+    assert not any(alive(pid) for pid in processes)
 
 
 FIXTURES = "https://github.com/karstenevers/gateseal-fixtures.git"
-FIXTURE_COMMIT = "2b1d0df76dd9e892f887dd6fbe5714960d20ae41"
+FIXTURE_COMMIT = "7b85a4454939eaa5cbd8c8b7e9853e0de5776dea"
 """The fixture repository's commit whose policy folder is the bundled policy."""
 
 

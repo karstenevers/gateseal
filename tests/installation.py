@@ -10,9 +10,10 @@ import re
 import shutil
 import subprocess
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
+from gateseal.compiler_release import PRE_COMMIT
 from gateseal.setup import python_request
 
 PACKAGE = Path(__file__).resolve().parents[1]
@@ -20,7 +21,11 @@ PACKAGE = Path(__file__).resolve().parents[1]
 
 def process(arguments, cwd, env=None):
     return subprocess.run(
-        [str(a) for a in arguments], cwd=cwd, env=env, capture_output=True, text=True
+        [str(a) for a in arguments],
+        cwd=cwd,
+        env=env,
+        capture_output=True,
+        encoding="utf-8",
     )
 
 
@@ -61,12 +66,28 @@ def environment(directory):
     return result
 
 
+def home_environment(home):
+    """Return the variables that make home the home, on each system.
+
+    Python reads USERPROFILE for the home on Windows, and Git reads HOME. uv
+    and mise keep their folders in APPDATA and LOCALAPPDATA there.
+    """
+    return dict(
+        HOME=str(home),
+        USERPROFILE=str(home),
+        APPDATA=str(home / "AppData" / "Roaming"),
+        LOCALAPPDATA=str(home / "AppData" / "Local"),
+        GIT_CONFIG_GLOBAL=str(home / ".gitconfig"),
+        PRE_COMMIT_HOME=str(home / "pre-commit home"),
+    )
+
+
 def share_uv_pythons(home):
     """Let uv in home use the Pythons in UV_PYTHON_INSTALL_DIR.
 
     gateseal's uv ignores that variable and looks in home's own folder, so
-    without this link setup in each new home installs a Python of its own.
-    The Python that setup asks for is installed in the shared folder first, so
+    without this link gateseal in each new home installs a Python of its own.
+    The Python that gateseal asks for is installed in the shared folder first, so
     uv never installs it through the link and records the home's path in it.
     """
     shared = Path(os.environ["UV_PYTHON_INSTALL_DIR"]).resolve()
@@ -75,7 +96,7 @@ def share_uv_pythons(home):
         home,
         dict(os.environ, UV_PYTHON_INSTALL_DIR=str(shared)),
     )
-    env = dict(os.environ, HOME=str(home))
+    env = dict(os.environ, **home_environment(home))
     del env["UV_PYTHON_INSTALL_DIR"]
     folder = Path(success(["uv", "python", "dir"], home, env).stdout.strip())
     folder.parent.mkdir(parents=True, exist_ok=True)
@@ -153,6 +174,7 @@ def install(directory, package=PACKAGE):
         [
             python,
             "-I",
+            *("-X", "utf8"),
             "-B",
             "-c",
             "import sysconfig; print(sysconfig.get_path('scripts'))",
@@ -200,9 +222,9 @@ def package_version(package=PACKAGE):
 
 
 def next_release(version):
-    """Return version with its last component one higher: 0.1.0 becomes 0.1.1."""
-    *head, last = version.split(".")
-    return ".".join([*head, str(int(last) + 1)])
+    """Return the next patch release: 0.1.0 and 0.1.0rc1 become 0.1.1."""
+    major, minor, patch = version.partition("rc")[0].split(".")
+    return f"{major}.{minor}.{int(patch) + 1}"
 
 
 def versioned_package(destination, version, package=PACKAGE):
@@ -240,8 +262,22 @@ BUILD_INPUTS = (
     "pyproject.toml",
     "LICENSE",
     ".pre-commit-hooks.yaml",
+    ".gitattributes",
 )
-"""The files of a package that its wheel is built from, and its hook definition."""
+"""The files of a package that its wheel is built from, its hook definition, and
+the line endings Git checks them out with."""
+
+
+def runtime_release(installed, directory, version, pre_commit):
+    """Install a release at version that runs pre_commit, beside installed."""
+    package = versioned_package(directory / "package", version)
+    path = package / "src" / "gateseal" / "compiler_release.py"
+    pinned = f'PRE_COMMIT = "{PRE_COMMIT}"\n'
+    assert pinned in path.read_text()
+    path.write_text(path.read_text().replace(pinned, f'PRE_COMMIT = "{pre_commit}"\n'))
+    return package, replace(
+        install(directory, package), environment=installed.environment
+    )
 
 
 def tag_release(origin, version, package=PACKAGE):

@@ -6,7 +6,7 @@ from pathlib import Path
 from string import ascii_letters, ascii_uppercase, digits
 
 import pytest
-from conftest import BUNDLED_TOOLS, on_machine, preserved
+from conftest import BUNDLED_TOOLS, CONSUMER, on_machine, preserved
 from installation import clone, process, success
 
 pytestmark = pytest.mark.integration
@@ -17,10 +17,12 @@ TRACKED = (
     "gateseal.lock",
     ".pre-commit-config.yaml",
     ".gateseal/betterleaks-history-report.tmpl",
+    ".gateseal/betterleaks-ignore.txt",
     ".gateseal/betterleaks-report.tmpl",
     ".gateseal/betterleaks.toml",
 )
 REMOVE = "Next: Remove each secret, stage the fix, and retry."
+IGNORE_FILES = (".gitleaksignore", ".betterleaksignore")
 ALNUM = ascii_letters + digits
 PIN = BUNDLED_TOOLS["betterleaks"].pin
 
@@ -51,7 +53,7 @@ def secured(installed, consumer):
 def guarded(installed, tmp_path_factory):
     root = tmp_path_factory.mktemp("guarded consumer ü").resolve()
     with on_machine(installed):
-        return adopt(installed, clone(root / "origin", root / "consumer space ü "))
+        return adopt(installed, clone(root / "origin", root / CONSUMER))
 
 
 def stage_secret(root, name="leak.txt"):
@@ -83,13 +85,13 @@ def without_mise(env, directory):
     """Return env whose PATH reaches every executable it reached but mise."""
     entries = []
     for index, entry in enumerate(env["PATH"].split(os.pathsep)):
-        if not (Path(entry) / "mise").exists():
+        if shutil.which("mise", path=entry) is None:
             entries.append(entry)
             continue
         mirror = directory / f"path {index}"
         mirror.mkdir(parents=True)
         for child in Path(entry).iterdir():
-            if child.name != "mise":
+            if child.stem != "mise":  # Windows names it mise.exe or mise.cmd
                 (mirror / child.name).symlink_to(child)
         entries.append(str(mirror))
     path = os.pathsep.join(entries)
@@ -141,6 +143,20 @@ def test_a_file_named_like_an_option_cannot_silence_betterleaks(installed, guard
         unstage(guarded)
         success(["git", "rm", "--cached", "-q", "--", option.name], guarded)
         option.unlink()
+
+
+def test_a_repository_s_ignore_file_cannot_silence_betterleaks(installed, guarded):
+    """Each file names the finding by the fingerprint that Betterleaks gives it."""
+    for name in IGNORE_FILES:
+        (guarded / name).write_text("leak.txt:aws-access-token:1\n")
+    success(["git", "add", *IGNORE_FILES], guarded)
+    stage_secret(guarded)
+    try:
+        assert_blocked(process(["git", "commit", "-m", "Leak"], guarded))
+        assert installed.cli(guarded, "run", code=1)["code"] == "checks_failed"
+    finally:
+        for name in ("leak.txt", *IGNORE_FILES):
+            unstage(guarded, name)
 
 
 def test_two_secrets_on_one_line_both_stay_hidden(installed, guarded):
@@ -360,7 +376,9 @@ def test_a_commit_ignores_mise_files_and_a_host_betterleaks(
     }
     for path, label in configs.items():
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(HOSTILE.format(url=url, sentinels=sentinels, label=label))
+        path.write_text(
+            HOSTILE.format(url=url, sentinels=sentinels.as_posix(), label=label)
+        )
     # pre-commit drops GIT_CONFIG_GLOBAL when it clones a hook's repository and
     # reads the home's own file, whose rewrite names the test's gateseal origin.
     shutil.copy(installed.environment["GIT_CONFIG_GLOBAL"], home / ".gitconfig")
@@ -368,6 +386,7 @@ def test_a_commit_ignores_mise_files_and_a_host_betterleaks(
     env = dict(
         installed.environment,
         HOME=str(home),
+        USERPROFILE=str(home),
         GIT_CONFIG_GLOBAL=str(home / ".gitconfig"),
         PATH=os.pathsep.join([installed.environment["PATH"], str(host.parent)]),
         MISE_TRUSTED_CONFIG_PATHS=str(tmp_path),
@@ -412,19 +431,23 @@ def test_configure_follows_the_manifest(installed, configured):
     assert installed.cli(configured, "configure")["changed"] == [
         "gateseal.lock",
         ".gateseal/betterleaks-history-report.tmpl",
+        ".gateseal/betterleaks-ignore.txt",
         ".gateseal/betterleaks-report.tmpl",
         ".gateseal/betterleaks.toml",
         ".pre-commit-config.yaml",
     ]
     assert installed.cli(configured, "check")["code"] == "consistent"
     assert installed.cli(configured, "configure")["changed"] == []
-    rules = configured / ".gateseal/betterleaks.toml"
-    with preserved(rules) as original:
-        rules.write_bytes(original.replace(b"aws-access-token", b"aws-renamed"))
-        for command in ("check", "configure"):
-            edited = installed.cli(configured, command, code=2)
-            assert edited["code"] == "ownership_conflict"
-            assert ".gateseal/betterleaks.toml" in json.dumps(edited)
+    for name, old, new in (
+        (".gateseal/betterleaks.toml", b"aws-access-token", b"aws-renamed"),
+        (".gateseal/betterleaks-ignore.txt", b"# ", b"leak.txt:aws-access-token:1\n# "),
+    ):
+        with preserved(configured / name) as original:
+            (configured / name).write_bytes(original.replace(old, new))
+            for command in ("check", "configure"):
+                edited = installed.cli(configured, command, code=2)
+                assert edited["code"] == "ownership_conflict"
+                assert name in json.dumps(edited)
     success(["git", "add", *TRACKED], configured)
     success(["git", "commit", "-m", "Add secret detection"], configured)
     stage_secret(configured)

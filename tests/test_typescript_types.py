@@ -7,8 +7,8 @@ that pre-commit wrote. One more consumer adopts a team policy that runs a
 Team-defined Tool of the same kind at each commit.
 
 The first push on a test worker installs Node, tsc and the project's packages
-from the network. Later pushes on that worker find them in the home that
-gateseal setup ran in, where mise keeps Node, npm its cache and pnpm its
+from the network. Later pushes on that worker find them in the home where
+gateseal installed pre-commit, where mise keeps Node, npm its cache and pnpm its
 store.
 """
 
@@ -24,7 +24,7 @@ from pathlib import Path
 from string import Template
 
 import pytest
-from conftest import BUNDLED_TOOLS, on_machine
+from conftest import BUNDLED_TOOLS, NODE_ON_WINDOWS, SCRIPTS, on_machine
 from gateseal.validation import canonical
 from installation import clone, process, success
 from node_policy import lockfile_path
@@ -155,7 +155,6 @@ def module_project(request, installed, tmp_path_factory):
         project.git("config", "user.email", "gateseal@example.invalid")
         write_project(project.clone, manager)
         installed.cli(project.clone, "configure", *ADOPT, env=project.env)
-        installed.cli(project.clone, "setup", "--refresh", env=project.env)
         project.commit()
         project.git("tag", "adopted")
         project.git("push", "--quiet", "--no-verify", "origin", "main")
@@ -201,6 +200,7 @@ REPOSITORY_PROGRAMS = {
 }
 
 
+@NODE_ON_WINDOWS
 def test_a_program_among_the_project_s_packages_replaces_no_node_and_no_shell(project):
     """npm puts node_modules/.bin on PATH, and the pinned Node still runs tsc."""
     project.commit({"src/total.ts": TOTAL})
@@ -539,6 +539,7 @@ def git_package(folder, ran, files):
     return bare, success(["git", "rev-parse", "HEAD"], folder).stdout.strip()
 
 
+@NODE_ON_WINDOWS
 @pytest.mark.parametrize("module_project", [NPM], ids=["npm"], indirect=True)
 @pytest.mark.parametrize("named_by", ["project", "outer"])
 def test_npm_runs_no_program_that_an_npmrc_names_for_git_dependencies(
@@ -802,7 +803,7 @@ def test_pre_commit_runs_the_checks_of_a_push_without_one(project):
     pre_commit = Path(project.env["HOME"], ".local/share/gateseal/tools/pre-commit")
     arguments = ["run", "--hook-stage", "pre-push", "--all-files"]
     ran = process(
-        [pre_commit / "bin/pre-commit", *arguments], project.clone, project.env
+        [pre_commit / SCRIPTS / "pre-commit", *arguments], project.clone, project.env
     )
     shown = ran.stdout + ran.stderr
     assert ran.returncode == 1, shown
