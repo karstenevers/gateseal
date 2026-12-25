@@ -29,7 +29,7 @@ A tool with the `project` scope reads the working tree, so a capability with suc
 
 | Field | Value |
 | --- | --- |
-| `name` | Required. The name that pre-commit shows. Hook IDs and names are distinct across the policy's tools. |
+| `name` | Required. The name that pre-commit shows. The IDs and names of the hooks that a policy runs are distinct across its tools. |
 | `output` | Required. `concise` for `file:line:column: rule message` findings. `plain` for pass, fail, or modified results without structured findings. |
 | `args` | Optional literal arguments, passed without a shell. |
 | `types_or` | Optional file types, as pre-commit names them. |

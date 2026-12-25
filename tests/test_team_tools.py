@@ -387,6 +387,17 @@ def test_a_policys_tools_claim_distinct_hooks(tmp_path, old, new, claim):
     assert f"pre-commit-hooks and yamllint both claim the {claim}" in str(failure.value)
 
 
+def test_a_tool_may_take_a_hook_that_another_tool_leaves_out(tmp_path, upstream):
+    """pre-commit-hooks defines check-json, but this policy runs only its check-yaml."""
+    definition = hook_tool(YAMLLINT, "yamllint")
+    definition = definition.replace("[hooks.yamllint]", "[hooks.check-json]")
+    definition = definition.replace('name = "yamllint check"', 'name = "check json"')
+    root = team(tmp_path, files={"tools/yamllint.toml": definition})
+    authoring.lock(root)
+    hooks = load_policy_tree(root).tools["yamllint"].use.hooks
+    assert [(hook.id, hook.name) for hook in hooks] == [("check-json", "check json")]
+
+
 @pytest.mark.parametrize(
     "old,new,claim",
     [
@@ -472,7 +483,18 @@ def test_omitted_hook_ids_run_every_hook_in_definition_order(tmp_path, upstream)
     assert [hook.id for hook in hooks] == [
         "trailing-whitespace",
         "end-of-file-fixer",
+        "mixed-line-ending",
+        "check-json",
         "check-yaml",
+        "check-toml",
+        "check-merge-conflict",
+        "check-added-large-files",
+        "check-case-conflict",
+        "check-symlinks",
+        "destroyed-symlinks",
+        "detect-private-key",
+        "check-executables-have-shebangs",
+        "check-shebang-scripts-are-executable",
     ]
 
 

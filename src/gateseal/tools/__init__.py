@@ -29,6 +29,7 @@ from gateseal.tools import (
 )
 from gateseal.tools.model import (
     NAME,
+    Hook,
     Origin,
     Source,
     Tool,
@@ -74,21 +75,27 @@ def load_definition(name: str, data: bytes, origin: Origin) -> ToolDefinition:
     return parse_definition(name, origin, document, KINDS[kind])
 
 
-def require_distinct(definitions: Iterable[ToolDefinition], subject: str) -> None:
-    """Require distinct hook IDs, hook names and owned outputs across definitions.
+def require_distinct(
+    tools: Iterable[tuple[ToolDefinition, Iterable[Hook]]], subject: str
+) -> None:
+    """Require distinct hook IDs, hook names and owned outputs across tools.
 
-    The Lock and run's results name hooks by ID, pre-commit's status lines by
-    name, and each owned output has one writer. gateseal's own hooks claim
-    their IDs and names first. Two tools may take different hooks from one
-    hook repository, each at its own pin.
-    subject names the definitions, such as the policy's tools, in the failure.
+    tools pairs each definition with its hooks that run. The Lock and run's
+    results name hooks by ID, pre-commit's status lines by name, and each
+    owned output has one writer. gateseal's own hooks claim their IDs and
+    names first. Two tools may take different hooks from one hook repository,
+    each at its own pin.
+    subject names the tools, such as the policy's tools, in the failure.
     """
     own = "gateseal's own hooks"
     claims = {("hook ID", hook): own for hook in OWN_HOOKS}
     claims |= {("hook name", name): own for name in OWN_HOOKS.values()}
-    for definition in definitions:
-        claimed = [("hook ID", hook.id) for hook in definition.hooks.values()]
-        claimed += [("hook name", hook.name) for hook in definition.hooks.values()]
+    for definition, hooks in tools:
+        claimed = [
+            claim
+            for hook in hooks
+            for claim in (("hook ID", hook.id), ("hook name", hook.name))
+        ]
         claimed += [("output", path) for path in definition.owned]
         for claim in claimed:
             owner = claims.setdefault(claim, definition.name)
@@ -113,7 +120,10 @@ def load_directory(directory: Traversable) -> dict[str, ToolDefinition]:
             definitions[name] = load_definition(
                 name, entry.read_bytes(), Origin.BUILT_IN
             )
-    require_distinct(definitions.values(), "built-in tools")
+    require_distinct(
+        ((tool, tool.hooks.values()) for tool in definitions.values()),
+        "built-in tools",
+    )
     return definitions
 
 

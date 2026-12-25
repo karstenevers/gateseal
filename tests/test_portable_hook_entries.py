@@ -10,7 +10,7 @@ import yaml
 from conftest import PIN
 from gateseal.lock import compile_outputs
 from gateseal.manifest import BundledSource, parse_manifest, render, resolve
-from gateseal.policy import load_bundled_policy
+from gateseal.policy import load_bundled_policy, load_policy_tree, recommended_root
 from gateseal.tools import built_in_tools
 
 SHELLS = frozenset({"sh", "ash", "bash", "dash", "ksh", "zsh", "csh", "tcsh", "fish"})
@@ -40,28 +40,31 @@ def refusals(entries):
 def built_in_entries():
     """Return (tool, hook, words) for each hook that configure writes.
 
-    The bundled policy's every capability selects every Built-in Tool. A hook
-    of a pre-commit repository has no entry, because its repository holds it,
-    but it can have args.
+    The two shipped policies' every capability together select every hook of
+    every Built-in Tool. A hook of a pre-commit repository has no entry,
+    because its repository holds it, but it can have args.
     """
-    policy = load_bundled_policy()
-    source = BundledSource(policy.release)
-    chosen = resolve(parse_manifest(render(tuple(policy.capabilities), source)), policy)
-    config = yaml.safe_load(
-        compile_outputs(chosen, PIN, source)[".pre-commit-config.yaml"]
-    )
     tools = {
         hook: name
         for name, definition in built_in_tools().items()
         for hook in definition.hooks
     }
-    hooks = {
-        hook.get("alias", hook["id"]): hook
-        for repository in config["repos"]
-        for hook in repository["hooks"]
-    }
+    hooks = {}
+    for policy in (load_bundled_policy(), load_policy_tree(recommended_root())):
+        source = BundledSource(policy.release)
+        manifest = parse_manifest(render(tuple(policy.capabilities), source))
+        config = yaml.safe_load(
+            compile_outputs(resolve(manifest, policy), PIN, source)[
+                ".pre-commit-config.yaml"
+            ]
+        )
+        hooks |= {
+            hook.get("alias", hook["id"]): hook
+            for repository in config["repos"]
+            for hook in repository["hooks"]
+        }
     assert set(tools) <= set(hooks), (
-        "the bundled policy runs every hook of every Built-in Tool"
+        "the shipped policies run every hook of every Built-in Tool"
     )
     return [
         (tools[name], name, words(hook))

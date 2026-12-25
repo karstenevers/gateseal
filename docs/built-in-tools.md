@@ -29,6 +29,8 @@ In a configured repository, add the name to `capabilities` in `gateseal.toml` an
 | `typescript-mutation` | StrykerJS | The tests catch changes to the changed lines | Push | Node project |
 | `typescript-audit` | OSV-Scanner | Known vulnerabilities of the packages in `package-lock.json` | CI only | `package-lock.json`, mise |
 
+The pre-commit-hooks definition has more hooks than the bundled policy runs. A team policy selects them with [`hook_ids`](policy-format.md#policy-fields), as the [recommended policy](author-a-policy.md#start-a-policy) does.
+
 Each check also runs in the [CI gate](ci-gate.md). A check at a commit also runs in `gateseal run`.
 
 The tests run at every push and in every CI gate, whatever changed, because tests can read any file, such as data files and templates. So a push that changes only docs also waits for the tests. The CRAP checks read the tests' coverage report, and run only when a Python, TypeScript or JavaScript file changed.
