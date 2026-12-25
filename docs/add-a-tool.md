@@ -164,6 +164,131 @@ formatter = "black"
 
 Run `gateseal configure` in that repository. Ruff remains the linter. The Black hook uses pre-commit's Python and installs the pinned Black version from PyPI without a wheel hash.
 
+## Lint shell scripts, Dockerfiles and workflows
+
+The Python packages of ShellCheck, shfmt, hadolint and actionlint download each tool's release binary and check its SHA-256. So the commit that the policy lock records for a package also fixes the binary.
+
+Save this definition as `policy/tools/shellcheck.toml`:
+
+<!-- policy file: tools/shellcheck.toml -->
+```toml
+kind = "pre-commit-repository"
+stages = ["commit", "run", "ci"]
+scope = "files"
+
+[source]
+repository = "https://github.com/shellcheck-py/shellcheck-py"
+tag = "v{version}.1"
+
+[hooks.shellcheck]
+name = "Lint shell scripts with ShellCheck"
+args = ["--norc", "--"]
+output = "plain"
+finding_exit_codes = [1]
+```
+
+Save this definition as `policy/tools/shfmt.toml`:
+
+<!-- policy file: tools/shfmt.toml -->
+```toml
+kind = "pre-commit-repository"
+stages = ["commit", "run", "ci"]
+scope = "files"
+
+[source]
+repository = "https://github.com/maxwinterstein/shfmt-py"
+tag = "v{version}"
+
+[hooks.shfmt]
+name = "Format shell scripts with shfmt"
+args = ["--write", "--indent", "2", "--"]
+output = "plain"
+```
+
+Save this definition as `policy/tools/hadolint.toml`:
+
+<!-- policy file: tools/hadolint.toml -->
+```toml
+kind = "pre-commit-repository"
+stages = ["commit", "run", "ci"]
+scope = "files"
+
+[source]
+repository = "https://github.com/AleksaC/hadolint-py"
+tag = "v{version}"
+
+[files.rules]
+extension = "yaml"
+content = """
+failure-threshold: warning
+"""
+
+[hooks.hadolint]
+name = "Lint Dockerfiles with hadolint"
+args = ["--config", "{rules}", "--"]
+output = "plain"
+```
+
+Save this definition as `policy/tools/actionlint.toml`:
+
+<!-- policy file: tools/actionlint.toml -->
+```toml
+kind = "pre-commit-repository"
+stages = ["commit", "run", "ci"]
+scope = "files"
+
+[source]
+repository = "https://github.com/Mateusz-Grzelinski/actionlint-py"
+tag = "v{version}.25"
+
+[files.rules]
+extension = "yaml"
+content = """
+self-hosted-runner:
+  labels: []
+"""
+
+[hooks.actionlint]
+name = "Lint GitHub Actions workflows with actionlint"
+args = ["-config-file", "{rules}", "-shellcheck=", "-pyflakes=", "--"]
+output = "plain"
+finding_exit_codes = [1]
+```
+
+Add these tables at the end of `policy/policy.toml`:
+
+<!-- policy tables: linters -->
+```toml
+[capabilities.shell.tools.shellcheck]
+pin = "0.12.0"
+reviewed = ["0.12.0"]
+
+[capabilities.shell.tools.shfmt]
+pin = "4.3.0"
+reviewed = ["4.3.0"]
+
+[capabilities.docker.tools.hadolint]
+pin = "2.17.0"
+reviewed = ["2.17.0"]
+
+[capabilities.actions.tools.actionlint]
+pin = "1.7.12"
+reviewed = ["1.7.12"]
+```
+
+Run `gateseal policy lock policy` and `gateseal policy check policy`. A repository that adopts the release selects the tools with `--capability shell`, `--capability docker` and `--capability actions`.
+
+The packages of ShellCheck and actionlint add a build number to the tool's version in their tags. Put it in `tag`, not in the pin. Every reviewed version uses the same `tag` pattern, so when a new version has another build number, change the pattern and replace `reviewed` and `pin` with that version alone. The pin of shfmt is the version of its package, which differs from shfmt's own.
+
+The hooks get shell scripts, Dockerfiles, and the YAML files in `.github/workflows/`. The arguments keep the repository's own settings from changing the result:
+
+- `--norc` stops ShellCheck reading `.shellcheckrc`.
+- `--indent`, like any formatting flag of shfmt, stops it reading `.editorconfig`.
+- hadolint and actionlint take their rules from the definition's `[files.rules]` table in place of the repository's `.hadolint.yaml` and `.github/actionlint.yaml`. Put the team's rules there. actionlint still stops when it cannot parse the repository's file.
+- `-shellcheck=` and `-pyflakes=` turn off actionlint's checks of `run:` scripts with those programs, so its result does not depend on what is on `PATH`.
+
+A comment such as `# shellcheck disable=SC2086` or `# hadolint ignore=DL3006` can still turn off a rule. ShellCheck and actionlint exit with 1 for a finding, so `finding_exit_codes` makes any other failure of theirs a [stopped hook](tool-definitions.md#hooks).
+
 ## Add mypy, a tool that imports the project
 
 A type checker reads the packages that the project installs. A `uv-project` tool runs in the repository's own uv project, so it finds them. The bundled `python-types` capability runs Pyright this way. This example runs mypy in its place.
