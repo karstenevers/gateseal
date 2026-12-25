@@ -9,8 +9,9 @@ change the manifest, policy or lock format, and its entry says how to move.
 
 ### Added
 
-- [Tested definitions](docs/add-a-tool.md#lint-shell-scripts-dockerfiles-and-workflows)
-  of ShellCheck, shfmt, hadolint and actionlint for a team policy.
+- Tested definitions for a team policy, of
+  [ShellCheck, shfmt, hadolint and actionlint](docs/add-a-tool.md#lint-shell-scripts-dockerfiles-and-workflows)
+  and of [codespell and yamllint](docs/add-a-tool.md#check-spelling-and-yaml-style).
 
 ### Changed
 

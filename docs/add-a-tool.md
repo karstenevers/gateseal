@@ -289,6 +289,91 @@ The hooks get shell scripts, Dockerfiles, and the YAML files in `.github/workflo
 
 A comment such as `# shellcheck disable=SC2086` or `# hadolint ignore=DL3006` can still turn off a rule. ShellCheck and actionlint exit with 1 for a finding, so `finding_exit_codes` makes any other failure of theirs a [stopped hook](tool-definitions.md#hooks).
 
+## Check spelling and YAML style
+
+The hooks of codespell and yamllint are their repositories' own code, so the commit that the policy lock records fixes each tool.
+
+Save this definition as `policy/tools/codespell.toml`:
+
+<!-- policy file: tools/codespell.toml -->
+```toml
+kind = "pre-commit-repository"
+stages = ["commit", "run", "ci"]
+scope = "files"
+start_files = ["setup.cfg", ".codespellrc", "pyproject.toml"]
+
+[source]
+repository = "https://github.com/codespell-project/codespell"
+tag = "v{version}"
+
+[configuration]
+format = "toml"
+
+[hooks.codespell]
+name = "Check spelling with codespell"
+args = ["--toml", "{configuration}", "--"]
+output = "plain"
+finding_exit_codes = [65]
+```
+
+Save this configuration as `policy/rules/codespell.toml`:
+
+<!-- policy file: rules/codespell.toml -->
+```toml
+[tool.codespell]
+ignore-words-list = "wit"
+```
+
+Save this definition as `policy/tools/yamllint.toml`:
+
+<!-- policy file: tools/yamllint.toml -->
+```toml
+kind = "pre-commit-repository"
+stages = ["commit", "run", "ci"]
+scope = "files"
+
+[source]
+repository = "https://github.com/adrienverge/yamllint"
+tag = "v{version}"
+
+[files.rules]
+extension = "yaml"
+content = """
+extends: default
+rules:
+  document-start: disable
+  line-length: disable
+  new-lines: disable
+"""
+
+[hooks.yamllint]
+name = "Check YAML style with yamllint"
+args = ["--config-file", "{rules}", "--format", "parsable", "--"]
+output = "plain"
+finding_exit_codes = [1]
+```
+
+Add these tables at the end of `policy/policy.toml`:
+
+<!-- policy tables: spelling -->
+```toml
+[capabilities.spelling.tools.codespell]
+configuration = "rules/codespell.toml"
+pin = "2.4.3"
+reviewed = ["2.4.3"]
+
+[capabilities.yaml.tools.yamllint]
+pin = "1.38.0"
+reviewed = ["1.38.0"]
+```
+
+Run `gateseal policy lock policy` and `gateseal policy check policy`. A repository that adopts the release selects the tools with `--capability spelling` and `--capability yaml`.
+
+- codespell checks text files, except those whose name starts with a dot.
+- The bundled `check-yaml` hook checks that a YAML file parses. yamllint also checks its style, with the rules of the definition's `[files.rules]` table in place of the repository's `.yamllint`.
+- yamllint also checks the YAML files that gateseal generates, such as a CI workflow with long lines, and files that Git checks out with Windows line endings. So the rules turn off `line-length` and `new-lines`.
+- For codespell, a `[codespell]` setting in the repository's `setup.cfg` or `.codespellrc` wins over the policy's. The policy's setting wins over `[tool.codespell]` in `pyproject.toml`. With `start_files`, a change to one of these files makes the CI gate check every file.
+
 ## Add mypy, a tool that imports the project
 
 A type checker reads the packages that the project installs. A `uv-project` tool runs in the repository's own uv project, so it finds them. The bundled `python-types` capability runs Pyright this way. This example runs mypy in its place.

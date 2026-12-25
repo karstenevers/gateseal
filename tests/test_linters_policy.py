@@ -1,10 +1,11 @@
-"""A team lints shell scripts, Dockerfiles and workflows, as docs/add-a-tool.md shows.
+"""A team lints scripts, Dockerfiles, workflows, spelling and YAML style.
 
-A release of a team policy adds the how-to's ShellCheck, shfmt, hadolint and
-actionlint. A consumer selects them and commits a file with a defect for each,
-then a clean one. The repository's own configuration files try to turn each
-check off. The first commit clones each hook repository from GitHub, and its
-build downloads the tool's release binary.
+A release of a team policy adds the linters that docs/add-a-tool.md shows:
+ShellCheck, shfmt, hadolint, actionlint, codespell and yamllint. A consumer
+selects them and commits a file with a defect for each, then a clean one. The
+repository's own configuration files try to turn the checks off. The first
+commit clones each hook repository from GitHub, and four of the builds
+download the tool's release binary.
 """
 
 import json
@@ -25,6 +26,7 @@ REPOSITORY_SETTINGS = {
     ".editorconfig": "root = true\n\n[*]\nindent_style = tab\n",
     ".hadolint.yaml": "ignored:\n  - DL3006\n",
     ".github/actionlint.yaml": "paths:\n  '**':\n    ignore:\n      - '.+'\n",
+    ".yamllint": "rules:\n  colons: disable\n",
 }
 """Files that turn each defect below into a pass when a tool reads them."""
 
@@ -63,6 +65,18 @@ CASES = {
         WORKFLOW.format(runner="ubuntu-latest"),
         '"ubuntu-latest-typo" is unknown',
     ),
+    "codespell": (
+        "notes.txt",
+        "Teh answer is wit us.\n",
+        "The answer is wit us.\n",
+        "Teh ==> The",
+    ),
+    "yamllint": (
+        "settings.yaml",
+        "name:  value\n",
+        f"name: value\nlong: {'a' * 150}\n",
+        "too many spaces after colon (colons)",
+    ),
 }
 """Each tool's file, its content with a defect and without, and the report."""
 
@@ -82,7 +96,8 @@ def linted(installed, tmp_path_factory):
             consumer,
             "configure",
             *("--capability", "shell", "--capability", "docker"),
-            *("--capability", "actions"),
+            *("--capability", "actions", "--capability", "spelling"),
+            *("--capability", "yaml"),
             *("--policy", URL, "--policy-path", "policy", "--policy-tag", "v1"),
             env=env,
         )
@@ -121,6 +136,8 @@ def test_status_names_each_linter_team_defined(installed, linted):
             ("shell", "shfmt"),
             ("docker", "hadolint"),
             ("actions", "actionlint"),
+            ("spelling", "codespell"),
+            ("yaml", "yamllint"),
         )
     ]
     lock = json.loads((consumer / "gateseal.lock").read_bytes())
