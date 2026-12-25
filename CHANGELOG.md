@@ -9,6 +9,7 @@ change the manifest, policy or lock format, and its entry says how to move.
 
 ### Changed
 
+- The docs show how to run `python-tests` on all cores with `pytest-xdist`.
 - The docs show `pre-commit install` again as the step for a developer in a
   configured repository, who needs no gateseal. `gateseal fetch` stays an
   option, and the docs say what it adds.
