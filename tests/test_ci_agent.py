@@ -11,8 +11,9 @@ import re
 import shutil
 
 import pytest
-from conftest import LINUX_CI
+from conftest import SH_STAND_INS
 from gate_files import gate_file
+from gateseal import platforms
 from gateseal.ci_providers import PROVIDERS
 from gateseal.environments import JOB_DROPPED, job_environment
 from installation import process
@@ -20,7 +21,8 @@ from installation import process
 EACH = pytest.mark.parametrize("provider", ["azure", "github"])
 BASH = shutil.which("bash")
 REQUIREMENT = (
-    "gateseal: the gate job runs on Linux on x86_64 and Linux on aarch64 with glibc,"
+    "gateseal: the gate job runs on Linux on x86_64 with glibc, "
+    "Linux on aarch64 with glibc and Windows on x86_64,"
 )
 
 CURL = """#!/bin/sh
@@ -125,7 +127,60 @@ def test_linux_without_glibc_stops_before_any_download(provider, tmp_path):
     assert error == f"{REQUIREMENT} and this machine has no glibc.\n"
 
 
-@LINUX_CI
+LOG = '#!/bin/sh\necho "{name} $@" >>"$RECORD"\n'
+"""A stand-in that records its name and its arguments."""
+
+CHECK = '#!/bin/sh\necho "sha256sum $@ $(cat) in $PWD" >>"$RECORD"\n'
+"""A sha256sum that records its arguments, its input and its folder."""
+
+
+@SH_STAND_INS
+@EACH
+@pytest.mark.parametrize(
+    "uname,name,tar",
+    [
+        ("Linux x86_64", "linux-x64", "tar"),
+        ("Linux aarch64", "linux-arm64", "tar"),
+        ("MINGW64_NT-10.0-26100 x86_64", "windows-x64", "System32/tar.exe"),
+        ("MSYS_NT-10.0-20348 x86_64", "windows-x64", "System32/tar.exe"),
+    ],
+)
+def test_each_machine_checks_and_unpacks_its_own_downloads(
+    provider, uname, name, tar, tmp_path
+):
+    """Only the Windows row has no glibc and unpacks with the tar of Windows.
+
+    The step then starts the uv of its downloads, never one of the agent."""
+    gate = platforms.row(name).gate
+    assert gate is not None
+    bin = stand_ins(
+        tmp_path / "bin",
+        uname=f'#!/bin/sh\necho "{uname}"\n',
+        getconf=f"#!/bin/sh\nexit {int(not gate.glibc)}\n",
+        curl=LOG.format(name="curl"),
+        sha256sum=CHECK,
+        tar=LOG.format(name="tar"),
+    )
+    stand_ins(tmp_path / "System32", **{"tar.exe": LOG.format(name=tar)})
+    path = f"{bin}{os.pathsep}{os.environ['PATH']}"
+    agent = {"SYSTEMROOT": str(tmp_path), "GITHUB_PATH": str(tmp_path / "path")}
+    code, error, record = prepare(provider, tmp_path, path, HOME=str(tmp_path), **agent)
+    tools = tmp_path / "agent temp" / "gateseal-tools"
+    assert code, error
+    assert f"{tools}/uv: No such file" in error
+    fetch = "curl --fail --location --silent --show-error"
+    assert record == [
+        line
+        for download in (gate.uv, gate.mise)
+        for line in (
+            f"{fetch} {download.url} --output {tools}/archive",
+            f"sha256sum --check - {download.sha256}  archive in {tools}",
+            f"{tar} -xf {tools}/archive -C {tools} --strip-components={download.strip}",
+        )
+    ]
+
+
+@SH_STAND_INS
 @EACH
 def test_the_jobs_git_reads_the_agents_files_and_writes_only_its_own(
     provider, tmp_path
@@ -139,7 +194,7 @@ def test_the_jobs_git_reads_the_agents_files_and_writes_only_its_own(
     assert contents(home) == before
 
 
-@LINUX_CI
+@SH_STAND_INS
 @EACH
 def test_the_jobs_git_reads_the_agents_xdg_folder(provider, tmp_path):
     home = agent_home(tmp_path)
@@ -153,7 +208,7 @@ def test_the_jobs_git_reads_the_agents_xdg_folder(provider, tmp_path):
     assert record[1:] == ["elsewhere", "home", "yes"]
 
 
-@LINUX_CI
+@SH_STAND_INS
 @EACH
 def test_the_jobs_git_reads_the_file_that_git_config_global_names(provider, tmp_path):
     home = agent_home(tmp_path)
@@ -181,7 +236,7 @@ SHELL = {"PWD", "SHLVL", "_"}
 """The variables that bash sets itself."""
 
 
-@LINUX_CI
+@SH_STAND_INS
 @EACH
 def test_the_preparation_applies_the_job_environment_that_gateseal_applies(
     provider, tmp_path

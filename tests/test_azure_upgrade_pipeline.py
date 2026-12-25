@@ -51,7 +51,7 @@ def test_the_job_offers_the_newest_release_with_its_own_token():
     checkout, prepare, upgrade = job["steps"]
     assert (checkout["fetchDepth"], checkout["persistCredentials"]) == (1, False)
     assert prepare["bash"].splitlines()[-1] == "gateseal check"
-    assert upgrade["script"] == "gateseal upgrade --newest-policy --pull-request"
+    assert upgrade["bash"] == "gateseal upgrade --newest-policy --pull-request"
     assert upgrade["env"] == {"GATESEAL_JOB_TOKEN": "$(System.AccessToken)"}
 
 

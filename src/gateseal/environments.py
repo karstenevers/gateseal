@@ -15,14 +15,34 @@ from pathlib import Path
 JOB_HOME = "gateseal-home"
 """The job's home folder, in the folder that lasts one job."""
 
-MISE_SYSTEM = "mise-system"
-"""mise's system folder, in the job's home folder."""
+JOB_FOLDERS = {
+    "USERPROFILE": "",
+    "XDG_CONFIG_HOME": ".config",
+    "XDG_CACHE_HOME": ".cache",
+    "XDG_DATA_HOME": ".local/share",
+    "XDG_STATE_HOME": ".local/state",
+    "APPDATA": "AppData/Roaming",
+    "LOCALAPPDATA": "AppData/Local",
+    "TEMP": "tmp",
+    "TMP": "tmp",
+    "TMPDIR": "tmp",
+    "MISE_SYSTEM_DATA_DIR": "mise-system",
+    "PIP_CACHE_DIR": ".cache/pip",
+    "VIRTUALENV_OVERRIDE_APP_DATA": ".cache/virtualenv",
+}
+"""The variables that name a folder in the job's home, besides HOME, and each
+folder's path below it.
+
+Tools on Windows read USERPROFILE, APPDATA, LOCALAPPDATA and TEMP where tools
+on Linux read HOME and TMPDIR, and mise reads the XDG variables on both. A job sets them
+all on every machine, so pre-commit, uv, mise and npm store nothing in the
+agent's home. mise's system folder moves into the home too, so a tool installed
+for every user of the agent never stands in for the job's own. pip and
+virtualenv get their caches by name, because on Windows they ask the system
+for the folder and read no variable for it.
+"""
 
 JOB_DROPPED = (
-    "XDG_CONFIG_HOME",
-    "XDG_CACHE_HOME",
-    "XDG_DATA_HOME",
-    "XDG_STATE_HOME",
     "GIT_CONFIG_GLOBAL",
     "GIT_TEMPLATE_DIR",
     "PRE_COMMIT_HOME",
@@ -32,37 +52,31 @@ JOB_DROPPED = (
     "UV_PYTHON_INSTALL_DIR",
     "UV_CONFIG_FILE",
     "UV_PROJECT_ENVIRONMENT",
-    "PIP_CACHE_DIR",
-    "VIRTUALENV_OVERRIDE_APP_DATA",
 )
 """The agent's variables that a CI job drops, besides every variable whose
 name starts with JOB_DROPPED_PREFIX.
 
-Every XDG folder then falls back to its place in the job's home, so
-pre-commit, uv and mise store nothing in the agent's. The agent's own storage
-variables, its environment for uv projects and its template folder would each
-take precedence. A mise setting could turn auto-install off and let mise start
-an unchecked program from PATH. The agent's SKIP would stop pre-commit from
-running every selected hook.
+The agent's own storage variables, its environment for uv projects and its
+template folder would each take precedence over the job's home. A mise setting
+could turn auto-install off and let mise start an unchecked program from PATH.
+The agent's SKIP would stop pre-commit from running every selected hook.
 """
 
 JOB_DROPPED_PREFIX = "MISE_"
 
 
 def job_environment(environment: Mapping[str, str], temporary: str) -> dict[str, str]:
-    """Return environment as a CI job runs: its home in temporary, without
-    JOB_DROPPED and the variables of JOB_DROPPED_PREFIX.
-
-    mise's system folder moves into the home too, so a tool installed for every
-    user of the agent never stands in for the job's own.
-    """
+    """Return environment as a CI job runs: its home in temporary, with
+    JOB_FOLDERS in it, and without JOB_DROPPED and the variables of
+    JOB_DROPPED_PREFIX."""
     home = Path(temporary) / JOB_HOME
     kept = {
         key: value
         for key, value in environment.items()
         if key not in JOB_DROPPED and not key.startswith(JOB_DROPPED_PREFIX)
     }
-    return kept | {"HOME": str(home), "MISE_SYSTEM_DATA_DIR": str(home / MISE_SYSTEM)}
+    folders = {name: str(home / folder) for name, folder in JOB_FOLDERS.items()}
+    return kept | {"HOME": str(home)} | folders
 
 
 def clean_environment() -> dict[str, str]:

@@ -158,7 +158,7 @@ Without `files`, a project hook runs at every commit. With `files`, it runs when
 | `timeout_minutes` | The job's time limit, a whole number from 1 to 360. | `30` |
 | `pool` | Azure Pipelines only. The agent pool of your own agents. | The hosted `ubuntu-24.04` image |
 | `follow_policy` | `true` adds a workflow or pipeline that opens a pull request for each new policy release. See [Follow policy releases automatically](upgrade.md#follow-policy-releases-automatically). | `false` |
-| `runs_on` | GitHub only. The runner labels, such as `["self-hosted", "linux", "x64"]`. | The hosted `ubuntu-24.04` image |
+| `runs_on` | GitHub only. The runner labels, such as `["self-hosted", "linux", "x64"]` or `["windows-latest"]`. | The hosted `ubuntu-24.04` image |
 | `standalone` | `false` writes only the job, for your own pipeline to include. Then leave out `default_branch`, `branches` and `schedule`. | `true` |
 
 An invalid value gives `invalid_field` and names the key. An unsupported provider gives `unsupported_ci_provider`.

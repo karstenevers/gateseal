@@ -10,7 +10,7 @@ rows through each provider's file.
 import subprocess
 
 import pytest
-from conftest import LINUX_CI
+from conftest import SH_STAND_INS
 from gateseal import platforms
 from gateseal.ci_providers.model import pick_downloads
 from gateseal.tools.node import lock_node, read_node
@@ -26,8 +26,12 @@ ROW = platforms.Machine(
     "node-v{version}-plan9-mips.tar.gz",
     "node.out",
     platforms.GateDownloads(
-        platforms.Download("https://example.test/uv.tar.gz", "a" * 64),
-        platforms.Download("https://example.test/mise", "b" * 64),
+        "Plan9",
+        "mips",
+        False,
+        "untar",
+        platforms.Download("https://example.test/uv.tar.gz", "a" * 64, 1),
+        platforms.Download("https://example.test/mise.zip", "b" * 64, 2),
     ),
 )
 
@@ -80,7 +84,7 @@ def run_pick_downloads(tmp_path, system, architecture):
     bin.mkdir()
     executable(bin / "uname", f"#!/bin/sh\necho {system} {architecture}\n")
     executable(bin / "getconf", "#!/bin/sh\n")
-    lines = pick_downloads() + 'echo "$uv_url $uv_sha256 $mise_url $mise_sha256"\n'
+    lines = pick_downloads() + 'echo "$tar ${uv[*]} ${mise[*]}"\n'
     return subprocess.run(
         ["/bin/bash", "-c", f'PATH="{bin}:$PATH"\n{lines}'],
         capture_output=True,
@@ -88,14 +92,17 @@ def run_pick_downloads(tmp_path, system, architecture):
     )
 
 
-@LINUX_CI
+@SH_STAND_INS
 def test_the_ci_job_installs_the_downloads_of_a_new_row(made_up, tmp_path):
     result = run_pick_downloads(tmp_path, "Plan9", "mips")
     gate = ROW.gate
     assert gate is not None
     assert result.stdout.split() == [
+        "untar",
         gate.uv.url,
         gate.uv.sha256,
+        "1",
         gate.mise.url,
         gate.mise.sha256,
+        "2",
     ]

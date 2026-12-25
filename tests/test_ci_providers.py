@@ -10,7 +10,7 @@ import io
 import json
 
 import pytest
-from conftest import LINUX_CI, PIN
+from conftest import PIN, SH_STAND_INS
 from gate_files import SERVED, Step, credential, gate_file, job, manifest
 from gateseal.ci_providers import PROVIDERS
 from gateseal.cli import main
@@ -42,15 +42,7 @@ def test_preparation_pins_its_tools_and_the_locked_gateseal(provider):
         PIN.commit,
     )
     assert env["GATESEAL_PYTHON"] == "~=3.14.10"
-
-
-@EACH
-def test_preparation_checks_each_download_before_it_runs_one(provider):
     script = gate_file(provider).prepare.script
-    for tool, name in (("uv", "uv.tar.gz"), ("mise", "mise")):
-        checked = f'echo "${tool}_sha256  $tools/{name}" | sha256sum --check -'
-        assert script.index(f'"${tool}_url"') < script.index(checked)
-        assert script.index(checked) < script.index("chmod 0755")
     assert 'UV_TOOL_BIN_DIR="$tools"' in script
     assert script.splitlines()[-1] == "gateseal check"
     assert '"gateseal @ git+$GATESEAL_REPOSITORY@$GATESEAL_COMMIT"' in script
@@ -74,7 +66,7 @@ def test_after_the_preparation_each_step_runs_one_gateseal_command(provider):
     )
 
 
-@LINUX_CI
+@SH_STAND_INS
 @EACH
 def test_a_fetch_that_fails_ends_its_step(provider, tmp_path):
     command = tmp_path / "tools" / "gateseal"
@@ -138,7 +130,7 @@ def test_only_its_own_https_policy_gets_a_token(provider):
     assert "NETRC" not in served.prepare.script + served.gate.script
 
 
-@LINUX_CI
+@SH_STAND_INS
 @EACH
 def test_the_token_goes_to_the_policy_repository_and_no_other(provider, tmp_path):
     step = gate_file(provider, SERVED[provider]).prepare

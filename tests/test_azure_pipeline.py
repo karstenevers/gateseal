@@ -3,7 +3,7 @@
 from pathlib import Path
 
 import pytest
-from conftest import LINUX_CI
+from conftest import SH_STAND_INS
 from gate_files import BRANCH, SERVED, credential, gate_file
 from gateseal.ci_providers import azure
 from gateseal.diagnostics import Annotation
@@ -36,8 +36,8 @@ def test_one_job_runs_on_the_hosted_linux_image_with_a_time_limit():
     assert [next(iter(step)) for step in job["steps"]] == [
         "checkout",
         "bash",
-        "script",
-        "script",
+        "bash",
+        "bash",
     ]
     assert job["steps"][0]["checkout"] == "self"
 
@@ -48,7 +48,7 @@ def test_preparation_puts_its_tools_on_the_path_of_later_steps():
     assert 'tools="$AGENT_TEMPDIRECTORY/gateseal-tools"' in script.splitlines()
 
 
-@LINUX_CI
+@SH_STAND_INS
 @pytest.mark.parametrize(
     "policy_token,password",
     [
@@ -121,7 +121,7 @@ def test_a_policy_without_a_resource_name_is_no_resource(repository):
     assert "uses" not in job
 
 
-@LINUX_CI
+@SH_STAND_INS
 def test_a_policy_url_of_another_shape_still_gets_the_token(tmp_path):
     url = "https://dev.azure.com/team/_git/gateseal-policy"
     step = gate_file("azure", url).prepare

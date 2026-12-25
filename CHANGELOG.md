@@ -9,6 +9,9 @@ change the manifest, policy or lock format, and its entry says how to move.
 
 ### Added
 
+- The generated CI job supports
+  [Windows on x86-64](docs/ci-gate.md#machine-requirements) on GitHub Actions
+  and Azure Pipelines.
 - `gateseal policy outdated` lists the tools of a policy that have a newer
   stable release. In a CI job, `--pull-request` adds those releases to the
   reviewed versions in one pull request and changes no pin. See "Keep tool
@@ -19,6 +22,7 @@ change the manifest, policy or lock format, and its entry says how to move.
 
 ### Changed
 
+- The Azure Pipelines job can now start on any agent of the `pool`.
 - A new docs page, "Keep CI fast", lists what makes the CI gate faster: the
   time budget, tests on all cores, a larger runner, a merge queue and the gate
   as a job of your own workflow.

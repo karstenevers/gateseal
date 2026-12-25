@@ -75,13 +75,6 @@ RUNNING = ("TF_BUILD", "True")
 
 RUNNER_KEY = "pool"
 
-DEMANDS = ["Agent.OS -equals Linux"]
-"""What a self-hosted agent in a mixed pool must offer to run the job.
-
-A demand cannot name more than one architecture, so the first step of the job
-checks the architecture and names the supported machines.
-"""
-
 
 def runner(value: object) -> tuple[str, ...]:
     """Return the self-hosted agent pool that the Manifest names."""
@@ -233,9 +226,9 @@ def pipeline(job: GateJob) -> bytes:
         GENERATED,
         *([] if job.triggers is None else [*_triggers(job.triggers), *resources]),
         *_prepared_job(job, "gateseal", True),
-        "      - script: gateseal fetch",
+        "      - bash: gateseal fetch",
         f"        displayName: {FETCH}",
-        "      - script: gateseal gate",
+        "      - bash: gateseal gate",
         "        displayName: Run the gateseal gate",
     ]
     return ("\n".join(lines) + "\n").encode()
@@ -266,16 +259,15 @@ def _triggers(triggers: Triggers) -> list[str]:
 
 
 def _pool(runner: tuple[str, ...]) -> list[str]:
-    """Return the hosted image, or the team's pool with the demands of the job."""
+    """Return the hosted image, or the team's pool.
+
+    The job takes any agent of the pool, and the preparation stops on a machine
+    that the job does not run on.
+    """
     if not runner:
         return ["    pool:", f"      vmImage: {IMAGE}"]
     [name] = runner
-    return [
-        "    pool:",
-        f"      name: {json.dumps(name)}",
-        "      demands:",
-        *(f"        - {demand}" for demand in DEMANDS),
-    ]
+    return ["    pool:", f"      name: {json.dumps(name)}"]
 
 
 UPGRADE_PIPELINE = "azure-pipelines-gateseal-upgrade.yml"
@@ -335,7 +327,7 @@ def upgrade_pipeline(job: GateJob) -> bytes:
         "    always: true",
         *resources,
         *_prepared_job(job, "upgrade", False),
-        "      - script: gateseal upgrade --newest-policy --pull-request",
+        "      - bash: gateseal upgrade --newest-policy --pull-request",
         "        displayName: Offer a newer policy release as a pull request",
         "        env:",
         *(
