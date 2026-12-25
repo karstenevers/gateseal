@@ -345,7 +345,11 @@ class ToolUse:
 
 
 class Upstream(Protocol):
-    """Where gateseal policy lock and add read facts. No other command reaches it."""
+    """Where gateseal policy lock, add and outdated read. No other command does."""
+
+    def tags(self, repository: str) -> Iterable[str]:
+        """Return the name of every tag of repository."""
+        ...
 
     def tagged(self, repository: str, tag: str) -> str | None:
         """Return the commit that tag names, peeling an annotated tag, or None."""
@@ -432,6 +436,14 @@ class Source(Protocol):
         equal upstream's, or the version fails with upstream_changed. Only a
         fact it lacks is resolved anew and checked.
         """
+        ...
+
+    def released(self, upstream: Upstream) -> Iterable[str]:
+        """Return each version that upstream lists, pre-releases among them."""
+        ...
+
+    def release_notes_url(self, version: str) -> str:
+        """Return the URL of version's release notes."""
         ...
 
 

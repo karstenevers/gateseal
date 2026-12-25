@@ -21,7 +21,7 @@ The command exits 0 with code `fetched` and status `changed`. Its `changed` list
 | `fetch` | Download each selected release binary and build the hook environments. |
 | `gate` | Run CI-stage checks and selected history scans. In a CI job without revision flags, check the commits of the job's event. |
 | `upgrade` | Select another policy, reviewed tool version, or gateseal release. |
-| `policy init`, `lock`, `check`, `add`, `pin` | Create and maintain a policy directory. |
+| `policy init`, `lock`, `check`, `add`, `pin`, `outdated` | Create and maintain a policy directory. `outdated` reports the tools with a newer release, and in a CI job it can [offer them as a pull request](author-a-policy.md#keep-tool-versions-current). |
 
 `run`, `fetch`, and `gate` install pre-commit when it is missing. Outside a CI job, `configure`, `upgrade`, `run`, `fetch`, and `gate` also install the commit hook and any push hook that the clone's configuration asks for, and list them in `changed`. See [How gateseal installs pre-commit](install.md#how-gateseal-installs-pre-commit).
 
@@ -40,6 +40,8 @@ The result has `schema`, `command`, `status`, `code`, `changed`, `diagnostics`, 
 A `check` diagnostic names the check and its status. A `hook` diagnostic names the hook, tool, origin, stage, status, and whether it modified files. Its status is `passed`, `failed`, `skipped`, or `stopped`. A hook is `stopped` when its tool lists the exit codes of its findings and the hook fails with another exit code. An example is an audit that cannot reach its service. A `stopped` hook also gives its `exit_code`. For a tool from npm, the diagnostic and its findings also give the `node` version that the hook runs on. A `finding` can name a file, line, column, rule, and message. A history finding can also name a commit. A `history` diagnostic names the scan status and range. By default, a result lists at most 200 entries, including a gate's `duration` entry. A `truncated` diagnostic reports omitted entries; `--verbose` includes them. In GitHub Actions and Azure Pipelines, every result shows all its output and entries, as with `--verbose`.
 
 A `download` diagnostic of `fetch` names what one download installed, and gives its `attempts`. `fetch` and `gate` try a download three times. A download that still fails ends the command with `download_failed`. The result then has the output of mise or pre-commit as a second diagnostic. A command that installs pre-commit reports a failure of uv as `tool_failed`, with the output of uv.
+
+A `release` diagnostic of `policy outdated` gives a tool's `pin`, its `newest` stable release and the URL of its `release_notes`. Its `state` is `behind` when that release is newer than every version the policy reviews, and `current` otherwise.
 
 A `duration` diagnostic gives the `gate`'s time in `seconds`, to one decimal, before its other entries. Its message also names the slowest check when a check ran. It also gives `budget_seconds` when the policy sets a [time budget](ci-gate.md#time-budget). A gate over the budget also gives an `over_time_budget` warning. A `nothing_to_check` result has no time.
 

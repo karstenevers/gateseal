@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING, ClassVar
 
 from gateseal.compiler_release import GatesealPin
 from gateseal.diagnostics import GatesealError
+from gateseal.tools import git_tags
 from gateseal.tools.model import (
     Catalog,
     Hook,
@@ -104,6 +105,12 @@ class PreCommitRepository:
                 name, version, f"tag {tag} of {self.repository}", recorded, record
             )
         return record
+
+    def released(self, upstream: Upstream) -> list[str]:
+        return git_tags.released(upstream, self.repository, self.tag)
+
+    def release_notes_url(self, version: str) -> str:
+        return git_tags.release_notes_url(self.repository, self.tag, version)
 
 
 def parse_source(value: object, field: str) -> PreCommitRepository:

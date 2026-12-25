@@ -16,7 +16,8 @@ from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
 
-from gateseal import __version__, lock, manifest_toml, sources
+from gateseal import __version__, lock, manifest_toml, pull_requests, sources
+from gateseal.ci_providers.model import Access, Follower, PullRequest
 from gateseal.compiler_release import PRE_COMMIT, GatesealPin
 from gateseal.diagnostics import GatesealError, Note, Result
 from gateseal.managed_files import LOCK, MANIFEST
@@ -675,3 +676,49 @@ def _ledger(root: Path) -> dict[str, object]:
         raise GatesealError(
             "missing_configuration", "Run gateseal configure before this command."
         ) from exc
+
+
+BRANCH = "gateseal/upgrade/"
+"""The start of the branch that gateseal owns for the upgrade of each base branch."""
+
+MOVED = ("upgrade", "rollback", "change")
+
+
+def _title(result: Result) -> str | None:
+    """Name the first target that moved: gateseal, then the policy, then a tool."""
+    moved = (
+        (str(entry["target"]), str(entry["to"]).split(" ")[0])
+        for entry in result.entries
+        if entry.get("state") in MOVED
+    )
+    return next((f"Upgrade {target} to {to}" for target, to in moved), None)
+
+
+def offer(
+    worktree: Worktree,
+    follower: Follower,
+    access: Access,
+    result: Result,
+    environment: Mapping[str, str],
+) -> Result:
+    """Offer the files that run changed as a pull request from a CI job.
+
+    An upgrade that moved no target is returned as it is.
+    """
+    title = _title(result)
+    if title is None:
+        return result
+    body = (
+        f"{result.details}\n\ngateseal opened this pull request from a scheduled "
+        "job. Review the changed files, then merge it. A newer release replaces "
+        "its commit."
+    )
+    change = PullRequest(BRANCH + access.base, access.base, title, body)
+    url = pull_requests.deliver(
+        worktree, follower, access, change, result.changed, environment
+    )
+    return replace(
+        result,
+        message=f"Upgraded the tracked files in pull request {url}.",
+        next_steps=("Review the pull request, then merge it.",),
+    )

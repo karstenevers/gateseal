@@ -51,6 +51,7 @@ from gateseal.diagnostics import GatesealError
 from gateseal.managed_files import LOCK
 from gateseal.processes import execute
 from gateseal.programs import find_program
+from gateseal.tools import git_tags
 from gateseal.tools.mise import (
     MINIMUM_MISE,
     MISE,
@@ -212,6 +213,12 @@ class ReleaseBinary:
                 (name, version, source),
             )
         return record
+
+    def released(self, upstream: Upstream) -> list[str]:
+        return git_tags.released(upstream, self.repository, self.tag)
+
+    def release_notes_url(self, version: str) -> str:
+        return git_tags.release_notes_url(self.repository, self.tag, version)
 
     def _listed_archives(
         self,

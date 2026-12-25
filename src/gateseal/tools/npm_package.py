@@ -41,7 +41,10 @@ from gateseal.tools.model import (
     exclusion,
 )
 from gateseal.tools.node import Node, Tree, package_name, read_tree
-from gateseal.validation import fields, mapping, nested, sha
+from gateseal.validation import decode_json, fields, mapping, nested, sha
+
+REGISTRY = "https://registry.npmjs.org"
+"""Where gateseal policy outdated asks which releases exist."""
 
 GENERATED = exclusion(
     tuple(
@@ -156,6 +159,15 @@ class NpmPackage:
             self.typed,
         )
         return {"lockfile": lockfile} | ({PRESETS: presets} if presets else {})
+
+    def released(self, upstream: Upstream) -> list[str]:
+        page = upstream.download(f"{REGISTRY}/{self.package}")
+        if page is None:
+            return []
+        return list(mapping(nested(decode_json(page), "versions"), "npm's versions"))
+
+    def release_notes_url(self, version: str) -> str:
+        return f"https://www.npmjs.com/package/{self.package}/v/{version}"
 
     def dependencies(self, name: str, catalog: Catalog, version: str) -> dict[str, str]:
         """Return what the tool installs: its package at version and its packages.

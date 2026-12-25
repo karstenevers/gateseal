@@ -83,6 +83,7 @@ from gateseal.tools.model import (
     lock_failure,
 )
 from gateseal.validation import (
+    decode_json,
     fields,
     mapping,
     nested,
@@ -96,7 +97,7 @@ if TYPE_CHECKING:
     from gateseal.tools.node import Node
 
 INDEX = "https://pypi.org/pypi"
-"""Where gateseal policy lock asks whether a release exists."""
+"""Where gateseal policy lock and outdated ask which releases exist."""
 
 PROJECT_FILES = ("pyproject.toml", "uv.lock")
 """The files at the repository root that make it a locked uv project."""
@@ -139,6 +140,11 @@ class UvProject:
     extras: tuple[str, ...]
     groups: tuple[str, ...]
     default_groups: bool
+
+    @property
+    def distribution(self) -> str:
+        """Return the package's name on PyPI, without its extras."""
+        return self.package.partition("[")[0]
 
     def offer(
         self,
@@ -188,16 +194,30 @@ class UvProject:
             raise changed_upstream(
                 definition.name, version, "its definition", recorded, record
             )
-        distribution = self.package.partition("[")[0]
-        if upstream.download(f"{INDEX}/{distribution}/{version}/json") is None:
+        if upstream.download(f"{INDEX}/{self.distribution}/{version}/json") is None:
             raise MissingUpstream(
                 "upstream_release_missing",
-                f"PyPI has no release {version} of {distribution}, the package of "
-                f"{definition.name}.",
+                f"PyPI has no release {version} of {self.distribution}, the package "
+                f"of {definition.name}.",
                 definition.name,
                 version,
             )
         return record
+
+    def released(self, upstream: Upstream) -> list[str]:
+        """Return each version that has a file which is not yanked."""
+        page = upstream.download(f"{INDEX}/{self.distribution}/json")
+        if page is None:
+            return []
+        releases = mapping(nested(decode_json(page), "releases"), "PyPI's releases")
+        return [
+            version
+            for version, listed in releases.items()
+            if any(not nested(file, "yanked") for file in sequence(listed, version))
+        ]
+
+    def release_notes_url(self, version: str) -> str:
+        return f"https://pypi.org/project/{self.distribution}/{version}/"
 
 
 def parse_source(value: object, field: str) -> UvProject:

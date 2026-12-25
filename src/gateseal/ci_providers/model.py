@@ -125,6 +125,7 @@ class Follower:
     path is the file it owns, and write renders that file. access reads how the
     job writes to its repository from the job's environment. propose opens the
     pull request, or updates the open one of its branch, and returns its URL.
+    gateseal policy outdated offers new tool releases through both.
     """
 
     path: str

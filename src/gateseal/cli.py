@@ -16,8 +16,8 @@ from gateseal import (
     fetch,
     health,
     lock,
-    pull_requests,
     setup,
+    tool_releases,
     upgrade,
 )
 from gateseal.ci_providers import PROVIDERS, Provider
@@ -35,6 +35,7 @@ POLICY = {
     "init": authoring.init,
     "lock": authoring.lock,
     "check": authoring.check,
+    "outdated": tool_releases.outdated,
 }
 """The gateseal policy actions, which work on a policy directory, not a worktree."""
 
@@ -170,8 +171,10 @@ def _parser() -> Parser:
     policy = commands.add_parser(
         "policy",
         command="policy",
-        help="Start a team policy, review and pin tool versions, lock and check it",
+        help="Start a team policy, find newer tool versions, review and pin them, "
+        "lock and check it",
         epilog="Examples: gateseal policy init team-policy/policy; "
+        "gateseal policy outdated; "
         "gateseal policy add betterleaks 1.11.0; gateseal policy pin betterleaks "
         "1.11.0; gateseal policy lock; gateseal policy check --json",
     )
@@ -187,6 +190,17 @@ def _policy_actions(policy: argparse.ArgumentParser) -> None:
         if action in REVIEW:
             child.add_argument("tool", help="Component, such as betterleaks")
             child.add_argument("version", help="Exact version, such as 1.11.0")
+        if action == "outdated":
+            child.description = (
+                "Report the pin and the newest stable release of each tool, and "
+                "which tools have a newer release than the policy reviews."
+            )
+            child.add_argument(
+                "--pull-request",
+                action="store_true",
+                help="In a CI job, add each newer release to the reviewed versions "
+                "and offer the changed files as a pull request",
+            )
         if action == "init":
             child.add_argument("directory", help="New or empty policy directory")
         else:
@@ -217,7 +231,7 @@ def _name(arguments: argparse.Namespace) -> str | None:
 def _operation(arguments: argparse.Namespace, provider: Provider | None) -> Result:
     command = cast(str | None, arguments.command) or "status"
     if command == "policy":
-        return _policy(arguments)
+        return _policy(arguments, provider)
     requested = Path(cast(str | None, arguments.repo) or ".").absolute()
     worktree = locate_worktree(requested)
     if command == "status":
@@ -312,13 +326,21 @@ def _locked(
     return checks.gate(worktree, locked, scope, provider is not None)
 
 
-def _policy(arguments: argparse.Namespace) -> Result:
+def _policy(arguments: argparse.Namespace, provider: Provider | None) -> Result:
     action = cast(str, arguments.action)
     directory = resolved(cast(str, arguments.directory))
     if action in REVIEW:
         return REVIEW[action](
             directory, cast(str, arguments.tool), cast(str, arguments.version)
         )
+    if action == "outdated" and arguments.pull_request:
+        if provider is None:
+            raise GatesealError(
+                "invalid_invocation",
+                "--pull-request offers new tool releases from a CI job, so it needs "
+                f"a job of {' or '.join(PROVIDERS)}.",
+            )
+        return tool_releases.offer(directory, provider.follower, os.environ)
     return POLICY[action](directory)
 
 
@@ -353,7 +375,7 @@ def _upgrade(
     )
     if offer is None:
         return result
-    return pull_requests.deliver(worktree, *offer, result, os.environ)
+    return upgrade.offer(worktree, *offer, result, os.environ)
 
 
 def _revisions(
