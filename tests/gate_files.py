@@ -67,8 +67,8 @@ def gate_file(provider, repository=None, branch=BRANCH, pin=PIN, keys=""):
 
 
 def _script(step):
-    """Return the script of a step: its run, bash or script key."""
-    [script] = (step[key] for key in ("run", "bash", "script") if key in step)
+    """Return the script of a step: its run or bash key."""
+    [script] = (step[key] for key in ("run", "bash") if key in step)
     return script
 
 

@@ -47,16 +47,18 @@ A history scan can report a secret that a later commit removed. Rotate a real cr
 
 A hosted machine meets them. A runner or agent of your own needs:
 
-- Linux on x86-64 or arm64, with glibc.
-- bash, curl, tar, sha256sum, and Git 2.54.0 or later.
+- Linux on x86-64 or arm64 with glibc, or Windows on x86-64.
+- Git 2.54.0 or later.
+- On Linux: bash, curl, tar and sha256sum.
+- On Windows: Windows Server 2019, Windows 10 version 1803, or later, for its `tar`. Git for Windows adds `git` but not `bash` to `PATH` by default. Put `C:\Program Files\Git\bin` before `C:\Windows\System32` on the system `PATH`.
 - Network access to GitHub for uv, mise, gateseal and the hook repositories.
 - Network access to `api.osv.dev` if the repository selects `python-audit` or `typescript-audit`. Behind a proxy, set `HTTPS_PROXY` in the job.
 
-On another machine, the first step stops and names the supported machines. To run the gate on an arm64 runner, name it with `runs_on` on GitHub, such as `ubuntu-24.04-arm`, or with `pool` on Azure Pipelines.
+On another system or architecture, the job stops and names the supported machines. To select another runner, set [`runs_on` on GitHub or `pool` on Azure Pipelines](policy-contract.md#ci).
 
 The checks of a job run as the user of the runner or agent. Use a machine that keeps state between jobs only for code that you trust. Run pull requests from outside contributors on hosted machines, or on machines that start fresh for each job.
 
-The job keeps its home folder and everything that it installs in the job's temporary folder. So each job installs its tools again, and gateseal writes nothing to the agent user's home folder. Git still reads that user's global configuration, such as a proxy setting. Give each path in that configuration in full, not with `~`. A Git credential helper and OpenSSH can still write to that user's files.
+The job keeps its home folder, its tools and its temporary files in the job's temporary folder. So each job installs its tools again, and gateseal writes nothing to the agent user's home folder. Git still reads that user's global configuration, such as a proxy setting. Give each path in that configuration in full, not with `~`. A Git credential helper and OpenSSH can still write to that user's files.
 
 ## Results
 

@@ -10,16 +10,31 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class Download:
-    """A file that the generated CI job downloads, and its SHA-256."""
+    """An archive that the generated CI job downloads, and its SHA-256.
+
+    strip is the number of folders above the program in the archive.
+    """
 
     url: str
     sha256: str
+    strip: int
 
 
 @dataclass(frozen=True)
 class GateDownloads:
-    """The uv and mise builds that the generated CI job installs on a machine."""
+    """How the generated CI job starts on a machine.
 
+    system is the bash pattern for what uname -s prints there, and
+    architecture is what uname -m prints. glibc is true when the downloads
+    need glibc. tar is the program that unpacks both
+    archives, as bash names it. uv and mise are the builds that the job
+    installs.
+    """
+
+    system: str
+    architecture: str
+    glibc: bool
+    tar: str
     uv: Download
     mise: Download
 
@@ -29,11 +44,10 @@ class Machine:
     """One supported machine.
 
     name is mise's name for it, which a release-binary definition maps.
-    system and architecture are what Python's platform module and uname -s -m
-    report. program is the ending of a program's file name. node is the name
-    of the Node archive, with {version} in it, and node_program the node
-    program in it. gate is None on a machine that the generated CI job does
-    not run on.
+    system and architecture are what Python's platform module reports. program
+    is the ending of a program's file name. node is the name of the Node
+    archive, with {version} in it, and node_program the node program in it.
+    gate is None on a machine that the generated CI job does not run on.
     """
 
     name: str
@@ -57,13 +71,19 @@ MACHINES: tuple[Machine, ...] = (
         "node-v{version}-linux-x64.tar.gz",
         "bin/node",
         GateDownloads(
+            "Linux",
+            "x86_64",
+            True,
+            "tar",
             Download(
                 f"{UV}/uv-x86_64-unknown-linux-gnu.tar.gz",
                 "f29c3e94ffabd7e6f3ba521dba169a9b7ec12100bf3257087f0f24f6123f3645",
+                1,
             ),
             Download(
-                f"{MISE}/mise-v2026.10.19-linux-x64",
-                "3162760f40b6b5f706c60641e4ef5ee7322bc6c54f72fc26a7111b337aa18d9d",
+                f"{MISE}/mise-v2026.10.19-linux-x64.tar.gz",
+                "b7ad610a39474b36663a6b1134c17086fa77e0f39b7ecce85c684165eed5f086",
+                2,
             ),
         ),
     ),
@@ -75,13 +95,19 @@ MACHINES: tuple[Machine, ...] = (
         "node-v{version}-linux-arm64.tar.gz",
         "bin/node",
         GateDownloads(
+            "Linux",
+            "aarch64",
+            True,
+            "tar",
             Download(
                 f"{UV}/uv-aarch64-unknown-linux-gnu.tar.gz",
                 "229e194255c7958d86d56e8790d969a6f74736592133f0dfd0076f754c642c1d",
+                1,
             ),
             Download(
-                f"{MISE}/mise-v2026.10.19-linux-arm64",
-                "4a4ca53b28e5433c527f4f73fac1f98f992a17cf32ca136a58e2e375f790f627",
+                f"{MISE}/mise-v2026.10.19-linux-arm64.tar.gz",
+                "f6dbd376928095d3bc8fde72eb1b27a8450d35c1795aa80c05aacf1ce42584aa",
+                2,
             ),
         ),
     ),
@@ -101,7 +127,22 @@ MACHINES: tuple[Machine, ...] = (
         ".exe",
         "node-v{version}-win-x64.zip",
         "node.exe",
-        None,
+        GateDownloads(
+            "*_NT-*",
+            "x86_64",
+            False,
+            "$SYSTEMROOT/System32/tar.exe",
+            Download(
+                f"{UV}/uv-x86_64-pc-windows-msvc.zip",
+                "a2a8820d5eea32f08ef467ef3b7f66883a9b076d5737a2fc2fbb5f458d1bb50f",
+                0,
+            ),
+            Download(
+                f"{MISE}/mise-v2026.10.19-windows-x64.zip",
+                "a8c7423f9a6ec4dbda2c2b9dd534827846322930e28bbfe5139f71576d470743",
+                2,
+            ),
+        ),
     ),
 )
 

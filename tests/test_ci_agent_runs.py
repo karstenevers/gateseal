@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 import yaml
-from conftest import TRACKED
+from conftest import ON_WINDOWS, TRACKED
 from gateseal import platforms
 from gateseal.ci_providers import PROVIDERS
 from gateseal.compiler_release import REPOSITORY
@@ -26,6 +26,7 @@ from installation import process, success
 
 pytestmark = [
     pytest.mark.network,
+    pytest.mark.skipif(ON_WINDOWS, reason="The agent here has a Unix environment."),
     pytest.mark.skipif(
         not any(
             row.gate and row.name == platforms.machine() for row in platforms.MACHINES
@@ -56,7 +57,7 @@ PREPEND = "##vso[task.prependpath]"
 GLOBAL = "git config --global --list"
 
 
-def bash_steps(steps, keys, expand):
+def bash_steps(steps, key, expand):
     """Return each script step's script and its environment, expanded."""
     return [
         (
@@ -64,20 +65,19 @@ def bash_steps(steps, keys, expand):
             {name: expand(str(value)) for name, value in step.get("env", {}).items()},
         )
         for step in steps
-        for key in keys
         if key in step
     ]
 
 
 def azure_steps(document):
     [job] = document["jobs"]
-    return bash_steps(job["steps"], ("bash", "script"), lambda value: value)
+    return bash_steps(job["steps"], "bash", lambda value: value)
 
 
 def github_steps(document):
     return bash_steps(
         document["jobs"]["gateseal"]["steps"],
-        ("run",),
+        "run",
         lambda value: GITHUB_EXPRESSION.sub("", value),
     )
 

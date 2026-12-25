@@ -70,10 +70,10 @@ GOLDEN = {
     },
     ("hygiene", CI): {
         "gateseal.lock": (
-            "e4d628101eef3704a95587193386a4d7e5307194a192effe54ff9fe0c73e9b7b"
+            "1cf3f65698d31df52cbb6a2cbfef640ec8e208f4e9b7a9a469e36b10c87f44e7"
         ),
         CONFIG: "8c5cad35ae3a2f3e9090967cbb3bf10153977d424e757041c4a4b341cf7b037b",
-        WORKFLOW: "70e1efc6d855f1a9796ee9d28c66c6afa71c9b5fdd34eb45b669978abd25b23c",
+        WORKFLOW: "27bed00993974a6eb1fb244f17561209344da0dc060fc162f51268e1b12d2822",
     },
     ("hygiene", "python"): {
         "gateseal.lock": (

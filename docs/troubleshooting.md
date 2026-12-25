@@ -53,6 +53,10 @@ The repository's gateseal release needs a newer pre-commit than the one that run
 
 `gateseal fetch` or `gateseal gate` could not download a release binary or build a hook environment. No check ran. Run the command again, or start the CI job again. If the download fails each time, read the output of mise or pre-commit after the first line. See [A failed download](ci-gate.md#a-failed-download).
 
+## The CI job cannot start bash on Windows
+
+On Azure Pipelines, "Unable to locate executable file: 'bash'" means that the `bash` of Git for Windows is not on `PATH`. "Windows Subsystem for Linux has no installed distributions" means that the `bash.exe` of WSL comes first. Set the `PATH` of the machine as the [machine requirements](ci-gate.md#machine-requirements) say, then start the agent again.
+
 ## The first commit fails
 
 The first commit downloads the hook environments and the selected binaries. Check network access. Then retry. To make these downloads before a commit, run `gateseal fetch`.

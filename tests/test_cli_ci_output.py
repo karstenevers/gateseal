@@ -18,7 +18,7 @@ from gate_runs import (
     stand_in,
 )
 from gateseal.ci_providers import PROVIDERS as CI
-from gateseal.environments import JOB_DROPPED
+from gateseal.environments import JOB_DROPPED, JOB_FOLDERS
 
 LONG = "".join(f"check {number:04}.........Passed\n" for number in range(400))
 SECRET_FOUND = (
@@ -89,7 +89,9 @@ def test_the_gate_asks_pre_commit_for_color_only_in_ci(clone, monkeypatch, env, 
 def test_a_hook_in_a_ci_job_gets_the_jobs_home_and_none_of_the_agents_settings(
     clone, monkeypatch, tmp_path, provider, env
 ):
-    agent = {name: str(tmp_path / "agent" / name) for name in JOB_DROPPED}
+    agent = {
+        name: str(tmp_path / "agent" / name) for name in (*JOB_DROPPED, *JOB_FOLDERS)
+    }
     in_ci(monkeypatch, env | agent | {"MISE_DATA_DIR": "mise", "KEPT": "yes"})
     monkeypatch.setenv(CI[provider].temporary, str(tmp_path))
     home = tmp_path / "gateseal-home"
@@ -97,11 +99,9 @@ def test_a_hook_in_a_ci_job_gets_the_jobs_home_and_none_of_the_agents_settings(
     before = dict(os.environ)
     assert gateseal(clone.root, "gate")[0] == 0
     seen = clone.environment()
-    assert (seen["HOME"], seen["MISE_SYSTEM_DATA_DIR"], seen["KEPT"]) == (
-        str(home),
-        str(home / "mise-system"),
-        "yes",
-    )
+    assert (seen["HOME"], seen["KEPT"]) == (str(home), "yes")
+    for name, folder in JOB_FOLDERS.items():
+        assert seen[name] == str(home / folder)
     assert not {*JOB_DROPPED, "MISE_DATA_DIR"} & set(seen)
     assert dict(os.environ) == before
 

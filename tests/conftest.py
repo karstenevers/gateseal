@@ -154,8 +154,8 @@ SYSTEM_GIT = shutil.which("git", path=os.pathsep.join(SYSTEM_PATH))
 
 ON_WINDOWS = os.name == "nt"
 
-LINUX_CI = pytest.mark.skipif(ON_WINDOWS, reason="The CI job runs bash on Linux.")
-"""Skip a test that runs the generated CI job, which runs on Linux only."""
+SH_STAND_INS = pytest.mark.skipif(ON_WINDOWS, reason="The stand-ins are sh scripts.")
+"""Skip a test that runs a step of the generated CI job among stand-ins."""
 
 MODE_BITS = pytest.mark.skipif(ON_WINDOWS, reason="Windows keeps no Unix mode bits.")
 """Skip a test of a file mode, a guarantee that only Unix gives."""

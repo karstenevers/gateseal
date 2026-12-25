@@ -35,10 +35,7 @@ WEEKLY = {
 RUNNER = {
     "azure": (
         'pool = "linux \\"agents\\": x64"\n',
-        {
-            "name": 'linux "agents": x64',
-            "demands": ["Agent.OS -equals Linux"],
-        },
+        {"name": 'linux "agents": x64'},
     ),
     "github": (
         'runs_on = ["self-hosted", "linux", "x64: \\"big\\""]\n',

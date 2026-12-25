@@ -24,15 +24,15 @@ uv tool install "gateseal==VERSION"
 | pre-commit | 4.7.0 or later for commits without gateseal. |
 | mise | 2026.10.19 or later for release binaries such as Betterleaks, and for tools from npm such as ESLint. These need no Node or npm on the machine. |
 
-gateseal supports macOS on arm64, Linux on x86-64 or arm64 with glibc, and [Windows on x86-64](#windows) for commits and pushes. WSL, Intel Mac, and Linux with musl are not tested. Git submodules are not covered.
+gateseal supports macOS on arm64, Linux on x86-64 or arm64 with glibc, and [Windows on x86-64](#windows). WSL, Intel Mac, and Linux with musl are not tested. Git submodules are not covered.
 
 ## Windows
 
-On Windows, a commit and a push run the same checks as on Linux and macOS. The generated CI job runs on Linux.
+Windows and Linux run the same commit, push and CI checks. See the [CI machine requirements](ci-gate.md#machine-requirements).
 
 | | |
 | --- | --- |
-| Tested | Windows Server 2025 on x86-64 with Git for Windows. A commit from Git Bash, PowerShell and cmd. `core.autocrlf` on and off. A linked worktree. A folder name with a space and a non-ASCII letter. A push with Git LFS. A Node project. |
+| Tested | Windows Server 2025 on x86-64 with Git for Windows. A commit from Git Bash, PowerShell and cmd. `core.autocrlf` on and off. A linked worktree. A folder name with a space and a non-ASCII letter. A push with Git LFS. A Node project. CI on a GitHub-hosted runner and an Azure Pipelines agent. |
 | Not tested | Windows 10 and 11. Windows on arm64. Graphical Git clients. Antivirus software. A proxy. |
 
 gateseal checks that no part of a path is a link before it writes one of its files. On Windows, a link that is made after this check can still move the write.

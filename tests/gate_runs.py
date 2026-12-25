@@ -17,7 +17,7 @@ from pathlib import Path
 from conftest import TRACKED
 from gateseal import setup
 from gateseal.cli import main
-from gateseal.environments import JOB_DROPPED
+from gateseal.environments import JOB_DROPPED, JOB_FOLDERS
 from gateseal.worktree import locate_worktree
 from installation import success
 from stand_ins import INSTALLED, configure, program
@@ -36,7 +36,7 @@ WHITESPACE_FIXED = (
     "\n"
     "Fixing notes.txt\n"
 )
-SHOWN = ("HOME", "MISE_SYSTEM_DATA_DIR", "KEPT", "SKIP")
+SHOWN = ("HOME", *JOB_FOLDERS, "KEPT", "SKIP")
 RECORDED = (*SHOWN, *JOB_DROPPED, "MISE_DATA_DIR")
 GITHUB = {"GITHUB_ACTIONS": "true", "GITHUB_EVENT_NAME": "workflow_dispatch"}
 AZURE = {"TF_BUILD": "True", "BUILD_REASON": "Manual"}

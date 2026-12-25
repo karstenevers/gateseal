@@ -99,8 +99,8 @@ A repository can also run its own script as a check. See [Adjust a setup](docs/a
 
 | | Supported | Planned |
 | --- | --- | --- |
-| CI | GitHub Actions, Azure Pipelines | |
-| Platforms | macOS on arm64, Linux on x86-64 or arm64, Windows on x86-64 for commits and pushes | The CI gate on Windows |
+| CI | GitHub Actions and Azure Pipelines, on [Linux or Windows](docs/ci-gate.md#machine-requirements) | |
+| Platforms | macOS on arm64, Linux on x86-64 or arm64, Windows on x86-64 | |
 | Package managers | uv; npm and pnpm | |
 | Tool updates | `gateseal upgrade` to a reviewed version, and a pull request in the policy repository for new tool releases | |
 | Policy updates | A pull request for each new policy release | |

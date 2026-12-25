@@ -32,8 +32,8 @@ from gateseal.diagnostics import GatesealError
 from gateseal.environments import (
     JOB_DROPPED,
     JOB_DROPPED_PREFIX,
+    JOB_FOLDERS,
     JOB_HOME,
-    MISE_SYSTEM,
 )
 
 GENERATED = (
@@ -159,39 +159,46 @@ def send(request: urllib.request.Request, host: str, next_step: str) -> object:
     )
 
 
+GLIBC = '    getconf GNU_LIBC_VERSION >/dev/null 2>&1 || unsupported "has no glibc"\n'
+"""The check of a machine whose downloads need glibc."""
+
+
 def pick_downloads() -> str:
     """Return the lines that pick the job's downloads for the machine it runs on.
 
     Each row with gate downloads is one case of uname -s -m. Any other machine,
-    or one without glibc, which every download is built for, stops the job and
-    hears the supported machines. Bash names a missing curl, tar, sha256sum or
-    git itself, and Git's version stays gateseal's own check.
+    or one without the glibc that a row's downloads are built for, stops the
+    job and hears the supported machines. Bash names a missing curl, tar,
+    sha256sum or git itself, and Git's version stays gateseal's own check.
     """
     rows = [(row, row.gate) for row in platforms.MACHINES if row.gate]
-    supported = " and ".join(f"{row.system} on {row.architecture}" for row, _ in rows)
-    cases = "".join(
-        f'  "{row.system} {row.architecture}")\n'
-        f"    uv_url={gate.uv.url}\n"
-        f"    uv_sha256={gate.uv.sha256}\n"
-        f"    mise_url={gate.mise.url}\n"
-        f"    mise_sha256={gate.mise.sha256}\n"
-        "    ;;\n"
+    names = [
+        f"{row.system} on {gate.architecture}" + " with glibc" * gate.glibc
         for row, gate in rows
+    ]
+    supported = f"{', '.join(names[:-1])} and {names[-1]}"
+    cases = "".join(
+        f"  {gate.system}:{gate.architecture})\n"
+        f"{GLIBC * gate.glibc}"
+        f'    tar="{gate.tar}"\n'
+        f"    uv=({gate.uv.url} {gate.uv.sha256} {gate.uv.strip})\n"
+        f"    mise=({gate.mise.url} {gate.mise.sha256} {gate.mise.strip})\n"
+        "    ;;\n"
+        for _, gate in rows
     )
     return f"""\
+unsupported() {{
+  echo "gateseal: the gate job runs on" \\
+    "{supported}," \\
+    "and this machine $1." >&2
+  exit 1
+}}
 read -r system architecture < <(uname -s -m)
-case "$system $architecture" in
+case "$system:$architecture" in
 {cases}  *)
-    echo "gateseal: the gate job runs on {supported} with glibc," \\
-      "and this machine is $system on $architecture." >&2
-    exit 1
+    unsupported "is $system on $architecture"
     ;;
 esac
-if ! getconf GNU_LIBC_VERSION >/dev/null 2>&1; then
-  echo "gateseal: the gate job runs on {supported} with glibc," \\
-    "and this machine has no glibc." >&2
-  exit 1
-fi
 """
 
 
@@ -212,7 +219,11 @@ def job_home(temporary: str) -> str:
             f"for name in ${{!{JOB_DROPPED_PREFIX}@}}; do\n",
             '  unset "$name"\n',
             "done\n",
-            f'export MISE_SYSTEM_DATA_DIR="$HOME/{MISE_SYSTEM}"\n',
+            *(
+                f'export {name}="{"/".join(filter(None, ("$HOME", folder)))}"\n'
+                for name, folder in JOB_FOLDERS.items()
+            ),
+            'mkdir -p "$HOME" "$TEMP"\n',
         ]
     )
 
@@ -227,6 +238,8 @@ def prepare(temporary: str, extend_path: str) -> str:
     order. Git writes the paths, so it quotes them, and it skips an include
     that names no file. The job installs gateseal from the Lock's commit
     with its commands in $tools, so each later step runs gateseal by its name.
+    bash reads PATH in its own form on every machine, so the script's PATH
+    gets $tools as pwd prints it.
     """
     return f"""\
 set -euo pipefail
@@ -234,8 +247,7 @@ set -euo pipefail
 agent_home=$HOME
 agent_config=${{XDG_CONFIG_HOME:-$HOME/.config}}
 agent_global=${{GIT_CONFIG_GLOBAL:-}}
-{job_home(temporary)}mkdir -p "$HOME"
-if [ -n "$agent_global" ]; then
+{job_home(temporary)}if [ -n "$agent_global" ]; then
   git config --file "$HOME/.gitconfig" --add include.path "$agent_global"
 else
   git config --file "$HOME/.gitconfig" --add include.path "$agent_config/git/config"
@@ -243,18 +255,18 @@ else
 fi
 tools="${temporary}/gateseal-tools"
 mkdir -p "$tools"
-curl --fail --location --silent --show-error "$uv_url" \\
-  --output "$tools/uv.tar.gz"
-echo "$uv_sha256  $tools/uv.tar.gz" | sha256sum --check -
-tar -xzf "$tools/uv.tar.gz" -C "$tools" --strip-components=1
-curl --fail --location --silent --show-error "$mise_url" \\
-  --output "$tools/mise"
-echo "$mise_sha256  $tools/mise" | sha256sum --check -
-chmod 0755 "$tools/uv" "$tools/mise"
-export PATH="$tools:$PATH"
+unpack() {{
+  curl --fail --location --silent --show-error "$1" --output "$tools/archive"
+  (cd "$tools" && echo "$2  archive" | sha256sum --check -)
+  "$tar" -xf "$tools/archive" -C "$tools" --strip-components="$3"
+}}
+unpack "${{uv[@]}}"
+unpack "${{mise[@]}}"
+read -r path < <(cd "$tools" && pwd)
+export PATH="$path:$PATH"
 {extend_path}
 UV_TOOL_DIR="${temporary}/gateseal-command" UV_TOOL_BIN_DIR="$tools" \\
-  uv tool install --no-config --managed-python --python "$GATESEAL_PYTHON" \\
+  "$tools/uv" tool install --no-config --managed-python --python "$GATESEAL_PYTHON" \\
   "gateseal @ git+$GATESEAL_REPOSITORY@$GATESEAL_COMMIT"
 gateseal check
 """
