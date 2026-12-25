@@ -21,7 +21,7 @@ from pathlib import Path
 import pytest
 from archives import tar_gz, zipped
 from conftest import BUNDLED_TOOLS, newer_release, reviewed_line, with_git_config
-from gateseal.policy import bundled_root
+from gateseal.policy import bundled_root, load_policy_tree, recommended_root
 from gateseal.tools.npm_package import NpmTool
 from installation import clone, process, success
 from node_policy import lock_records, node_files
@@ -240,7 +240,7 @@ def started(installed, tmp_path):
     assert result["code"] == "initialized"
     lockfiles = [
         f"locks/{name}-{version}.package-lock.json"
-        for name, tool in BUNDLED_TOOLS.items()
+        for name, tool in load_policy_tree(recommended_root()).tools.items()
         if isinstance(tool, NpmTool)
         for version in tool.versions
     ]
@@ -260,6 +260,7 @@ def started(installed, tmp_path):
         "rules/pyright.toml",
         "rules/ruff.toml",
         "rules/uv-audit.toml",
+        "tools/tsc-strict.toml",
     ]
     return directory
 
@@ -268,16 +269,23 @@ def lock_document(directory):
     return json.loads((directory / "policy.lock").read_bytes())
 
 
-def test_init_writes_the_bundled_policy_that_checks(installed, started):
+def test_init_writes_the_recommended_policy_that_checks(installed, started):
     for name in (
         "policy.toml",
         "policy.lock",
         "README.md",
         "rules/ruff.toml",
+        "tools/tsc-strict.toml",
         "locks/jest-30.5.2.package-lock.json",
     ):
-        assert (started / name).read_bytes() == (bundled_root() / name).read_bytes()
+        assert (started / name).read_bytes() == (recommended_root() / name).read_bytes()
     checked = installed.cli(started, "policy", "check", str(started))
+    assert checked["code"] == "consistent"
+
+
+@pytest.mark.parametrize("shipped", [bundled_root, recommended_root])
+def test_each_shipped_policy_checks(installed, tmp_path, shipped):
+    checked = installed.cli(tmp_path, "policy", "check", str(shipped()))
     assert checked["code"] == "consistent"
 
 
@@ -492,16 +500,17 @@ def test_a_started_policy_is_adopted_and_a_stale_release_is_refused(
 
 
 @pytest.mark.network
-def test_lock_reads_the_bundled_facts_from_the_real_upstream(installed, started):
-    """Resolve every bundled version from upstream, downloading each archive.
+def test_lock_reads_the_shipped_facts_from_the_real_upstream(installed, started):
+    """Resolve every shipped version from upstream, downloading each archive.
 
+    The bundled policy locks the same facts, as test_recommended_policy shows.
     npm resolves what a tool's packages depend on to the newest matching
     release, so an npm lockfile must match only in the packages it pins.
     """
     (started / "policy.lock").unlink()
     locked = installed.cli(started, "policy", "lock", str(started))
     assert "policy.lock" in locked["changed"]
-    assert pinned(started) == pinned(bundled_root())
+    assert pinned(started) == pinned(recommended_root())
 
 
 def pinned(directory):

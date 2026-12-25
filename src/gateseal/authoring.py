@@ -39,10 +39,10 @@ from gateseal.policy import (
     POLICY,
     Policy,
     Review,
-    bundled_root,
-    load_bundled_policy,
     load_policy,
+    load_policy_tree,
     read_record,
+    recommended_root,
     require_compatible,
     review_policy,
     split_record,
@@ -321,7 +321,7 @@ def _notes(policy: Policy) -> tuple[Note, ...]:
 
 
 def init(root: Path) -> Result:
-    """Write the bundled reference policy and its README into a new directory.
+    """Write the recommended policy and its README into a new directory.
 
     The directory may exist only when it is empty, so init never replaces a
     file.
@@ -334,10 +334,10 @@ def init(root: Path) -> Result:
             "directory.",
             next_step="Name a new or empty directory.",
         )
-    policy = load_bundled_policy()
-    files = {asset.path: asset.content for asset in policy.assets}
+    source = recommended_root()
+    files = {asset.path: asset.content for asset in load_policy_tree(source).assets}
     # pytestmut: off[bool.literal] -- the wheel's README is never executable
-    files[README] = read(bundled_root(), README, non_executable=True)
+    files[README] = read(source, README, non_executable=True)
     # pytestmut: on
     for name, content in files.items():
         (root / name).parent.mkdir(exist_ok=True)
@@ -345,7 +345,7 @@ def init(root: Path) -> Result:
     return Result(
         "policy init",
         "initialized",
-        f"Started a policy in {root} from the bundled policy.",
+        f"Started a policy in {root} from the recommended policy.",
         changed=tuple(files),
         next_steps=(
             f"Read {README}, set release in policy.toml, and edit policy.toml "

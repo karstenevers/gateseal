@@ -9,34 +9,15 @@ from conftest import MODE_BITS
 from gateseal import authoring
 from gateseal.diagnostics import GatesealError
 from gateseal.directory_locks import exclusive
-from gateseal.policy import bundled_root, load_bundled_policy
+from gateseal.policy import load_policy_tree, recommended_root
 
-BUNDLED = (
-    "policy.toml",
-    "policy.lock",
-    "rules/betterleaks.toml",
-    "rules/crap-typescript.toml",
-    "rules/crap.toml",
-    "rules/eslint-typed.toml",
-    "rules/eslint.toml",
-    "rules/knip.toml",
-    "rules/osv-scanner.toml",
-    "rules/prettier.toml",
-    "rules/pyright.toml",
-    "rules/ruff.toml",
-    "rules/uv-audit.toml",
-    "locks/eslint-10.15.0.package-lock.json",
-    "locks/eslint-typed-10.15.0.package-lock.json",
-    "locks/jest-30.5.2.package-lock.json",
-    "locks/knip-6.46.1.package-lock.json",
-    "locks/prettier-3.10.1.package-lock.json",
-    "locks/stryker-10.1.1.package-lock.json",
-    "locks/tsc-5.9.3.package-lock.json",
-    "locks/tsc-6.0.3.package-lock.json",
-    "locks/tsc-7.0.2.package-lock.json",
-    "locks/vitest-5.1.1.package-lock.json",
-    "README.md",
+RECOMMENDED = sorted(
+    [
+        "README.md",
+        *(asset.path for asset in load_policy_tree(recommended_root()).assets),
+    ]
 )
+"""The files that gateseal reads of the recommended policy, and its README."""
 
 
 def mode(path):
@@ -57,14 +38,15 @@ def started(tmp_path):
 
 
 @MODE_BITS
-def test_init_writes_the_bundled_policy_into_a_new_directory(tmp_path):
+def test_init_writes_the_recommended_policy_into_a_new_directory(tmp_path):
     root = tmp_path / "team ü" / "policy"
     result = authoring.init(root)
-    assert (result.code, sorted(result.changed)) == ("initialized", sorted(BUNDLED))
-    for name in BUNDLED:
-        assert (root / name).read_bytes() == (bundled_root() / name).read_bytes()
+    assert (result.code, sorted(result.changed)) == ("initialized", RECOMMENDED)
+    assert "the recommended policy" in result.message
+    for name in RECOMMENDED:
+        assert (root / name).read_bytes() == (recommended_root() / name).read_bytes()
         assert mode(root / name) == 0o644
-    policy = load_bundled_policy()
+    policy = load_policy_tree(recommended_root())
     [note] = result.notes
     assert (note.severity, note.category) == ("info", "policy")
     assert policy.release in note.message and policy.content_digest in note.message

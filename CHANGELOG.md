@@ -16,6 +16,11 @@ change the manifest, policy or lock format, and its entry says how to move.
 - Tested definitions for a team policy, of
   [ShellCheck, shfmt, hadolint and actionlint](docs/add-a-tool.md#lint-shell-scripts-dockerfiles-and-workflows)
   and of [codespell and yamllint](docs/add-a-tool.md#check-spelling-and-yaml-style).
+- gateseal ships a recommended policy beside the bundled one, with stricter
+  rules for a team. Its README lists each rule group and the mistake that it
+  stops.
+- The built-in `pre-commit-hooks` tool defines 11 more hooks, such as
+  `check-json` and `detect-private-key`.
 
 ### Changed
 
@@ -28,6 +33,14 @@ change the manifest, policy or lock format, and its entry says how to move.
   option, and the docs say what it adds.
 - The bundled policy runs every tool from npm on Node 24.24.0, which has the
   Node security fixes of 2026-12-09. The tools keep their versions.
+- `gateseal policy init` copies the recommended policy. `gateseal configure`
+  still selects the bundled policy, which keeps its rules.
+- A team policy that lists `pre-commit-hooks` without `hook_ids` now runs
+  every hook of the tool. To keep the three it ran before, add
+  `hook_ids = ["trailing-whitespace", "end-of-file-fixer", "check-yaml"]` to
+  the tool's table and tag a release.
+- Two tools of a policy may define the same hook ID or name when the policy
+  runs only one of the two hooks.
 
 ## [0.4.0rc1] - 2026-12-13
 

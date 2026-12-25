@@ -4,7 +4,14 @@ Create a Git repository for the reviewed checks that other repositories can adop
 
 ## Start a policy
 
-Create a repository and copy the bundled policy into a new directory:
+gateseal ships two policies:
+
+| Policy | Who uses it | Rules |
+| --- | --- | --- |
+| Bundled | A repository without a team policy. A new Manifest selects it. | A small set for a first try. |
+| Recommended | A team that starts its own policy. `gateseal policy init` copies it. | Stricter rules for teams. Its [README](https://github.com/karstenevers/gateseal/blob/main/src/gateseal/data/recommended/README.md) lists the mistakes that they stop. |
+
+Create a repository and copy the recommended policy into a new directory:
 
 ```sh
 git init -b main team-gateseal-policy
@@ -14,7 +21,15 @@ gateseal policy init policy
 
 See the [example policy](policy-format.md#example) first. Edit the `release` label in `policy/policy.toml`. Edit its capabilities, tool versions, and rule files for your team. See [Policy format](policy-format.md) for field rules and [Add a tool](add-a-tool.md) for complete examples.
 
-The bundled `rules/betterleaks.toml` starts from the rules built into Betterleaks. To change the secret rules, edit that file:
+To try the recommended policy in an unconfigured repository, replace `<release>` with your gateseal version:
+
+```sh
+gateseal configure --capability hygiene --capability python \
+  --policy https://github.com/karstenevers/gateseal \
+  --policy-path src/gateseal/data/recommended --policy-tag v<release>
+```
+
+The copied `rules/betterleaks.toml` starts from the rules built into Betterleaks. To change the secret rules, edit that file:
 
 - Add a `[[rules]]` table to find a secret of your own.
 - Add a rule ID to `disabledRules` to turn off a rule that finds too much, such as `generic-password`.
@@ -50,7 +65,7 @@ policy/locks/** linguist-generated
 
 ## Review a tool version
 
-Read the tool's release notes and choose an exact release. For example, to review a Betterleaks release newer than the bundled 1.10.1 in the bundled policy copy, run the commands below. Replace `<version>` with the release you chose.
+Read the tool's release notes and choose an exact release. For example, to review a Betterleaks release newer than the pin in `policy/policy.toml`, run the commands below. Replace `<version>` with the release you chose.
 
 ```sh
 gateseal policy add betterleaks <version> policy
