@@ -531,9 +531,9 @@ def load_policy(
         for name, use in review.uses.items():
             definition = review.definitions[name]
             versions: dict[str, object] = {}
-            for version, record in records[name].items():
-                versions[version], lockfile = read_record(
-                    name, version, record, read_asset
+            for reviewed, record in records[name].items():
+                versions[reviewed], lockfile = read_record(
+                    name, reviewed, record, read_asset
                 )
                 if lockfile is not None:
                     lockfiles.append(lockfile)
