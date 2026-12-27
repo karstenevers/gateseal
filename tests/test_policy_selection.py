@@ -59,7 +59,7 @@ def test_exclude_choice_renders_for_hygiene_hooks_only():
     config = outputs(chosen)[".pre-commit-config.yaml"].decode()
     pattern = exclusion(("vendor", "docs/gen.d"))
     assert pattern == r"^(?:vendor(?:/|$)|docs/gen\.d(?:/|$))"
-    assert config.count(pattern.replace("\\", "\\\\")) == 3
+    assert config.count(pattern.replace("\\", "\\\\")) == 6
     assert '"id":"ruff-check"' in config.replace(" ", "")
     assert '"id":"betterleaks"' in config.replace(" ", "")
 
@@ -80,7 +80,10 @@ def test_python_selects_the_ruff_hook_repository():
     assert tuple(hook.id for hook in chosen.hooks) == (
         "trailing-whitespace",
         "end-of-file-fixer",
+        "mixed-line-ending",
         "check-yaml",
+        "check-toml",
+        "check-symlinks",
         "ruff-check",
         "ruff-format",
         "betterleaks",

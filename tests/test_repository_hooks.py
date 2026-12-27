@@ -248,7 +248,7 @@ def test_the_check_hook_name_is_the_one_pre_commit_prints():
 
 def without_check_yaml(data):
     toml = data / "policy.toml"
-    toml.write_text(toml.read_text().replace(', "check-yaml"]', "]"))
+    toml.write_text(toml.read_text().replace('    "check-yaml",\n', ""))
 
 
 @pytest.fixture(scope="module")

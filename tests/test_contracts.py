@@ -68,7 +68,10 @@ def test_policy_is_one_immutable_snapshot(tmp_path):
     assert tuple(hook.id for hook in copied.tools["pre-commit-hooks"].use.hooks) == (
         "trailing-whitespace",
         "end-of-file-fixer",
+        "mixed-line-ending",
         "check-yaml",
+        "check-toml",
+        "check-symlinks",
     )
     with pytest.raises(AttributeError):
         copied.release = "changed"
@@ -80,7 +83,7 @@ def test_digest_has_independent_known_vector():
     )
 
 
-HOOKS = 'hook_ids = ["trailing-whitespace", "end-of-file-fixer", "check-yaml"]'
+HOOKS = 'hook_ids = [\n    "trailing-whitespace",'
 HYGIENE = "[capabilities.hygiene.tools.pre-commit-hooks]"
 PINNED_HOOKS = 'pin = "6.0.0"'
 RULES = 'configuration = "rules/betterleaks.toml"'
@@ -104,7 +107,7 @@ PYTHON = (
             'minimum_compiler = "99.0.0"\nsurprise = 1',
             "incompatible_compiler",
         ),
-        (HOOKS, 'hook_ids = ["check-yaml", "check-yaml"]', "duplicate_identifier"),
+        (HOOKS, 'hook_ids = [\n    "check-yaml",', "duplicate_identifier"),
         (HYGIENE, 'extends = "base.toml"\n\n' + HYGIENE, "policy_inheritance"),
         (HYGIENE, 'surprise = "value"\n\n' + HYGIENE, "invalid_field"),
         (HYGIENE, '[runtime]\nminimum_uv = "0.13.5"\n\n' + HYGIENE, "invalid_field"),

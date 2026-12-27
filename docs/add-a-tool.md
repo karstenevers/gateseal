@@ -542,6 +542,6 @@ The definition sets how the check runs:
 
 - With `stages = ["push", "ci"]`, the check runs at `git push` and in the CI gate, not at a commit.
 - With `scope = "project"`, `tsc` gets no file names. `tsconfig.app.json` chooses the files.
-- A flag in `args` wins over the same option in the project's tsconfig file. So the policy owns `--strict`.
+- A flag in `args` overrides only the matching tsconfig option. To override `"noImplicitAny": false`, pass `--noImplicitAny`; `--strict` alone does not.
 
 See [the `node-project` kind](tool-definitions.md#tools-that-read-the-node-project) for what the kind guarantees.

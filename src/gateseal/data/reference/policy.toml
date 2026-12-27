@@ -7,7 +7,14 @@ node = "24.24.0"
 
 # pre-commit-hooks is the project pre-commit/pre-commit-hooks.
 [capabilities.hygiene.tools.pre-commit-hooks]
-hook_ids = ["trailing-whitespace", "end-of-file-fixer", "check-yaml"]
+hook_ids = [
+    "trailing-whitespace",
+    "end-of-file-fixer",
+    "mixed-line-ending",
+    "check-yaml",
+    "check-toml",
+    "check-symlinks",
+]
 pin = "6.0.0"
 reviewed = ["6.0.0", "5.0.0"]
 

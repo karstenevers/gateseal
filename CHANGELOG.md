@@ -32,6 +32,13 @@ change the manifest, policy or lock format, and its entry says how to move.
   option, and the docs say what it adds.
 - The bundled policy runs every tool from npm on Node 24.24.0, which has the
   Node security fixes of 2026-12-09. The tools keep their versions.
+- The `hygiene` capability of the bundled policy runs three more checks of
+  pre-commit-hooks: `mixed-line-ending`, `check-toml` and `check-symlinks`.
+  A repository that selects `hygiene` gets them with
+  `gateseal upgrade --policy bundled`. Before you upgrade, rename a hook of
+  your own in `gateseal.toml` that has the ID or name of one of the
+  [new hooks](src/gateseal/data/tools/pre-commit-hooks.tool.toml), and run
+  `gateseal configure`.
 
 ## [0.4.0rc1] - 2026-12-13
 

@@ -54,6 +54,9 @@ def test_a_skipped_hook_leaves_the_configuration():
     assert [hook.id for hook in skipped.hooks] == [
         "trailing-whitespace",
         "end-of-file-fixer",
+        "mixed-line-ending",
+        "check-toml",
+        "check-symlinks",
         "betterleaks",
     ]
     assert skipped.choices["hygiene"] == {"exclude": (), "skip": ("check-yaml",)}

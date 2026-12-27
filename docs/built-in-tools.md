@@ -10,7 +10,7 @@ In a configured repository, add the name to `capabilities` in `gateseal.toml` an
 
 | Capability | Tool | What it checks | Runs at | Needs |
 | --- | --- | --- | --- | --- |
-| `hygiene` | pre-commit-hooks | Whitespace, file endings and YAML | Commit | |
+| `hygiene` | pre-commit-hooks | Whitespace, file and line endings, YAML and TOML syntax, and broken symlinks | Commit | |
 | `secrets` | Betterleaks | Secrets, such as cloud keys, private keys and service tokens | Commit | mise |
 | `python` | Ruff | Python lint and format | Commit | |
 | `python-types` | Pyright | Python types, in strict mode | Commit | uv project |

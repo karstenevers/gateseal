@@ -472,7 +472,10 @@ def test_omitted_hook_ids_run_every_hook_in_definition_order(tmp_path, upstream)
     assert [hook.id for hook in hooks] == [
         "trailing-whitespace",
         "end-of-file-fixer",
+        "mixed-line-ending",
         "check-yaml",
+        "check-toml",
+        "check-symlinks",
     ]
 
 
