@@ -1,6 +1,6 @@
 # Policy format
 
-A policy directory contains `policy.toml`, its rule files, optional tool definitions, and the generated `policy.lock` and `locks/`. To create a complete policy from the bundled example, run this in a directory without a `policy/` entry:
+A policy directory contains `policy.toml`, its rule files, optional tool definitions, and the generated `policy.lock` and `locks/`. To copy the recommended policy into a new `policy/` directory:
 
 ```sh
 gateseal policy init policy
@@ -13,8 +13,8 @@ See [Author a team policy](author-a-policy.md) for editing and release steps. A 
 | File | Who writes it |
 | --- | --- |
 | `policy.toml` | `gateseal policy init` creates it. You edit it. `policy add` and `policy pin` change only their own lines. |
-| `rules/` | `policy init` creates the bundled rules. Edit them for your team. |
-| `tools/<name>.toml` | Optional. Write one only to add a tool that gateseal does not ship. |
+| `rules/` | `policy init` creates the recommended rules. Edit them for your team. |
+| `tools/<name>.toml` | Optional. `policy init` can supply definitions. Add one for a tool that gateseal does not ship. |
 | `policy.lock` | `gateseal policy init`, `lock` and `add` write it. Never edit it. |
 | `locks/` | The same commands write one npm lockfile for each reviewed version of a tool from npm. Never edit them. |
 
@@ -86,7 +86,7 @@ Optional `time_budget_seconds` sets the CI gate's [time budget](ci-gate.md#time-
 | `optional` | Distinct hooks the repository may skip. |
 | `choices.<choice>` | Exposed choice and its default. |
 
-Capability and tool names match `[a-z][a-z0-9-]*`, and choice names match `[a-z][a-z0-9_]*`. gateseal checks the schema and minimum compiler before other fields. A mismatch gives `unsupported_schema` or `incompatible_compiler`. gateseal has [built-in definitions](tool-definitions.md) for the tools of the bundled policy. Other definitions belong in `tools/<name>.toml`; see [Tool definitions](tool-definitions.md). A missing definition gives `unknown_tool`. A reserved name, such as `node`, gives `reserved_tool_name`. Duplicate hooks, names, outputs, or tool assignments give `duplicate_identifier`.
+Capability and tool names match `[a-z][a-z0-9-]*`, and choice names match `[a-z][a-z0-9_]*`. gateseal checks the schema and minimum compiler before other fields. A mismatch gives `unsupported_schema` or `incompatible_compiler`. gateseal has [built-in definitions](tool-definitions.md) for the tools of the bundled policy. Other definitions belong in `tools/<name>.toml`; see [Tool definitions](tool-definitions.md). A missing definition gives `unknown_tool`. A reserved name, such as `node`, gives `reserved_tool_name`. Two hooks that the policy runs with the same ID or name, two tools that own the same output, or a tool in two capabilities give `duplicate_identifier`.
 
 ### Alternatives
 

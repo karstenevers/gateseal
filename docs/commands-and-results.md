@@ -21,7 +21,7 @@ The command exits 0 with code `fetched` and status `changed`. Its `changed` list
 | `fetch` | Download each selected release binary and build the hook environments. |
 | `gate` | Run CI-stage checks and selected history scans. In a CI job without revision flags, check the commits of the job's event. |
 | `upgrade` | Select another policy, reviewed tool version, or gateseal release. |
-| `policy init`, `lock`, `check`, `add`, `pin`, `outdated` | Create and maintain a policy directory. `outdated` reports the tools with a newer release, and in a CI job it can [offer them as a pull request](author-a-policy.md#keep-tool-versions-current). |
+| `policy init`, `lock`, `check`, `add`, `pin`, `outdated` | Create and maintain a [team policy](author-a-policy.md#start-a-policy). `outdated` reports the tools with a newer release, and in a CI job it can [offer them as a pull request](author-a-policy.md#keep-tool-versions-current). |
 
 `run`, `fetch`, and `gate` install pre-commit when it is missing. Outside a CI job, `configure`, `upgrade`, `run`, `fetch`, and `gate` also install the commit hook and any push hook that the clone's configuration asks for, and list them in `changed`. See [How gateseal installs pre-commit](install.md#how-gateseal-installs-pre-commit).
 

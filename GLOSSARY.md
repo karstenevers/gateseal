@@ -16,6 +16,10 @@
 
 <a id="policy-lock"></a>A **Policy Lock** is `policy.lock`, the policy file that records reviewed upstream commits and checksums.
 
+<a id="bundled-policy"></a>The **Bundled Policy** is gateseal's default for a new repository.
+
+<a id="recommended-policy"></a>The **Recommended Policy** is the stricter template for a team policy.
+
 <a id="policy-author"></a>A **Policy Author** maintains the policy and tags its releases.
 
 ## Repository

@@ -1,7 +1,8 @@
 """A team policy's npm lockfiles under locks/, through the installed command.
 
-The team starts its policy with gateseal policy init, which writes the bundled
-lockfiles, and publishes it from a local Git repository that the team URL
+The team starts its policy with gateseal policy init, which writes the
+recommended policy's lockfiles, and publishes it from a local Git repository
+that the team URL
 reaches through url.<base>.insteadOf. A repository adopts its typescript
 capability, whose ESLint and Prettier come from npm, and commits no lockfile.
 """

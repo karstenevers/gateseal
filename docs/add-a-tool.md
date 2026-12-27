@@ -1,6 +1,6 @@
 # Add a tool to your policy
 
-A team policy can add a release binary, a Python pre-commit repository, or a tool from npm. It can also add a tool that reads the repository's uv project or Node project. Start with a [bundled policy copy](author-a-policy.md#start-a-policy) in `policy/`. The examples need GitHub access. See [Tool definitions](tool-definitions.md) for the fields.
+A team policy can add a release binary, a Python pre-commit repository, or a tool from npm. It can also add a tool that reads the repository's uv project or Node project. Start with a [recommended policy copy](author-a-policy.md#start-a-policy) in `policy/`. The examples need GitHub access. See [Tool definitions](tool-definitions.md) for the fields.
 
 ## Add Gitleaks
 
@@ -481,7 +481,7 @@ reviewed = ["3.10.1"]
 exclude = []
 ```
 
-Every tool from npm runs on the Node that `node` pins at the top of `policy/policy.toml`. The bundled policy copy has this line already. Add it to a policy without it:
+Every tool from npm runs on the Node that `node` pins at the top of `policy/policy.toml`. The recommended policy copy has this line already. Add it to a policy without it:
 
 <!-- policy tables: node -->
 ```toml
@@ -542,6 +542,6 @@ The definition sets how the check runs:
 
 - With `stages = ["push", "ci"]`, the check runs at `git push` and in the CI gate, not at a commit.
 - With `scope = "project"`, `tsc` gets no file names. `tsconfig.app.json` chooses the files.
-- A flag in `args` wins over the same option in the project's tsconfig file. So the policy owns `--strict`.
+- A flag in `args` wins over the same option in the project's tsconfig file, and only over that option. With `--strict` alone, `"noImplicitAny": false` in the tsconfig file still turns that check off. To own every strict check, name each flag as `tools/tsc-strict.toml` of the recommended policy does.
 
 See [the `node-project` kind](tool-definitions.md#tools-that-read-the-node-project) for what the kind guarantees.

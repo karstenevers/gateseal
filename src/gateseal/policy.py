@@ -757,14 +757,24 @@ def load_policy_tree(root: Path, *, compiler_version: str = __version__) -> Poli
     )
 
 
-def bundled_root() -> Path:
-    """Return the directory of the bundled reference policy."""
-    root = files("gateseal").joinpath("data", "reference")
+def _shipped(name: str) -> Path:
+    """Return the directory of a policy that gateseal ships under data/."""
+    root = files("gateseal").joinpath("data", name)
     if not isinstance(root, Path):
         raise GatesealError(
             "unsupported_resource", "Install the wheel as filesystem-backed resources."
         )
     return resolved(root)
+
+
+def bundled_root() -> Path:
+    """Return the directory of the bundled policy, which configure selects."""
+    return _shipped("reference")
+
+
+def recommended_root() -> Path:
+    """Return the directory of the recommended policy, which policy init copies."""
+    return _shipped("recommended")
 
 
 def load_bundled_policy() -> Policy:

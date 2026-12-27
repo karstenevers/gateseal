@@ -155,9 +155,9 @@ def read_toolset(
 ) -> Toolset:
     """Validate a policy's capabilities and the tools of each.
 
-    A tool belongs to exactly one capability. The tools' hook IDs, hook names
-    and owned outputs must be distinct, and each report that a hook reads
-    must be written before it.
+    A tool belongs to exactly one capability. The IDs and names of the hooks
+    that the tools run and the tools' owned outputs must be distinct, and each
+    report that a hook reads must be written before it.
     """
     tables: dict[str, tuple[str, dict[str, object]]] = {}
     hook_choices: dict[tuple[str, str], HookChoice] = {}
@@ -178,7 +178,6 @@ def read_toolset(
                     "capability.",
                 )
     definitions = {name: _definition(name, read_asset, asset) for name in tables}
-    require_distinct(definitions.values(), "the policy's tools")
     known = set(built_in_tools()) | set(tables)
     uses: dict[str, ToolUse] = {}
     catalogs: dict[str, Catalog] = {}
@@ -189,6 +188,10 @@ def read_toolset(
         uses[name] = _use(
             capability, definitions[name], table, field, asset, catalogs[name].packages
         )
+    require_distinct(
+        ((definitions[name], use.hooks) for name, use in uses.items()),
+        "the policy's tools",
+    )
     _require_hook_choices(hook_choices, uses)
     reads((definitions[name], use) for name, use in uses.items())
     return Toolset(tuple(entries), definitions, uses, catalogs, hook_choices, defaults)
