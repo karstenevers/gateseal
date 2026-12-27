@@ -8,14 +8,34 @@ scope = "files"
 repository = "https://github.com/pre-commit/pre-commit-hooks"
 tag = "v{version}"
 
+# The final -- of a hook ends the options before pre-commit appends file
+# names, so a file named like an option is checked as a file.
 [hooks.trailing-whitespace]
 name = "trim trailing whitespace"
+args = ["--"]
 output = "plain"
 
 [hooks.end-of-file-fixer]
 name = "fix end of files"
+args = ["--"]
+output = "plain"
+
+[hooks.mixed-line-ending]
+name = "mixed line ending"
+args = ["--"]
 output = "plain"
 
 [hooks.check-yaml]
 name = "check yaml"
+args = ["--"]
+output = "plain"
+
+[hooks.check-toml]
+name = "check toml"
+args = ["--"]
+output = "plain"
+
+[hooks.check-symlinks]
+name = "check for broken symlinks"
+args = ["--"]
 output = "plain"
